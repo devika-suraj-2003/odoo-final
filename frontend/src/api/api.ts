@@ -23,7 +23,7 @@ export function mockMeId(): Id | undefined {
   return toIdLocal(localStorage.getItem(MOCK_ID_KEY) ?? undefined)
 }
 const toIdLocal = (v?: string) => (v === undefined || v === '' ? undefined : /^\d+$/.test(v) ? Number(v) : v)
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api'
+const API_URL = import.meta.env.VITE_API_URL || '/api'
 export const TOKEN_KEY = 'dharti.token'
 
 const http = axios.create({ baseURL: API_URL })
