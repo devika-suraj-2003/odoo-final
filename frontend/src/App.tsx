@@ -3,7 +3,8 @@ import { HOME_BY_ROLE, useAuth } from '@/auth/AuthContext'
 import { RequireRole } from '@/auth/RequireRole'
 import { AppShell } from '@/layout/AppShell'
 import { PhoneShell } from '@/layout/PhoneShell'
-import { Login } from '@/pages/Login'
+import { Login } from './pages/Login'
+import { Landing } from '@/pages/Landing'
 import { Placeholder } from '@/pages/Placeholder'
 import { TodayBoard } from '@/pages/today/TodayBoard'
 import { FarmersList } from '@/pages/farmers/FarmersList'
@@ -92,12 +93,20 @@ const phone = [
 function Home() {
   const { user, loading } = useAuth()
   if (loading) return null
-  return <Navigate to={user ? HOME_BY_ROLE[user.role] : '/login'} replace />
+  return <Navigate to={user ? HOME_BY_ROLE[user.role] : '/'} replace />
+}
+
+/** Signed-in staff skip the landing page and go to their own home */
+function Start() {
+  const { user, loading } = useAuth()
+  if (loading) return null
+  return user ? <Navigate to={HOME_BY_ROLE[user.role]} replace /> : <Landing />
 }
 
 export default function App() {
   return (
     <Routes>
+      <Route path="/" element={<Start />} />
       <Route path="/login" element={<Login />} />
 
       {/* Public pages, no login */}

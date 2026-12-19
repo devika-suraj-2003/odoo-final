@@ -35,7 +35,7 @@ export function LogoMark({ className }: { className?: string }) {
   )
 }
 
-export function Logo({ light = false, subtitle }: { light?: boolean; subtitle?: string }) {
+export function Logo({ light = false, subtitle, large = false }: { light?: boolean; subtitle?: string; large?: boolean }) {
   // Plays once when the logo first appears, then on every hover or tap.
   // Once started it always runs to the end, even if the pointer leaves; a new hover mid-way doesn't restart it.
   const [playing, setPlaying] = useState(true)
@@ -47,12 +47,12 @@ export function Logo({ light = false, subtitle }: { light?: boolean; subtitle?: 
   const play = () => { if (!playing) setPlaying(true) }
   return (
     <div className={cn('dharti-logo flex cursor-default items-center gap-2.5', playing && 'is-playing')} onMouseEnter={play} onClick={play}>
-      <LogoMark />
+      <LogoMark className={large ? 'size-12' : undefined} />
       <div className="leading-tight">
-        <div className={cn('lg-word text-[15px] font-semibold tracking-tight', light ? 'text-white' : 'text-foreground')}>
-          Dharti <span className={cn('font-deva text-xs font-medium', light ? 'text-mint' : 'text-truffle')}>धरती</span>
+        <div className={cn('lg-word font-semibold tracking-tight', large ? 'text-xl' : 'text-[15px]', light ? 'text-white' : 'text-foreground')}>
+          Dharti <span className={cn('font-deva font-medium', large ? 'text-sm' : 'text-xs', light ? 'text-mint' : 'text-truffle')}>धरती</span>
         </div>
-        <div className={cn('text-xs', light ? 'text-mint/60' : 'text-muted-foreground')}>{subtitle ?? 'Agri Rentals'}</div>
+        <div className={cn(large ? 'text-[13px]' : 'text-xs', light ? 'text-mint/60' : 'text-muted-foreground')}>{subtitle ?? 'Agri Rentals'}</div>
       </div>
     </div>
   )

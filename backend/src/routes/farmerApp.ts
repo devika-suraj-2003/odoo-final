@@ -2,7 +2,7 @@
 import { MachineType } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
-import { id, idParams, phone, time } from "../lib/schemas";
+import { id, idParams, name, phone, time } from "../lib/schemas";
 import { requireFarmer } from "../middleware/farmerAuth";
 import { validate } from "../middleware/validate";
 import * as farmerApp from "../services/farmerAppService";
@@ -21,6 +21,25 @@ farmerAppRouter.post("/farmer/login/otp", validate({ body: z.object({ phone, cod
 
 farmerAppRouter.post("/farmer/login", validate({ body: z.object({ phone, password: z.string().min(1) }) }), async (req, res) => {
   res.json(await farmerApp.loginWithPassword(req.body.phone, req.body.password));
+});
+
+// Public sign-up creates a farmer and nothing else: there is no role field to choose
+farmerAppRouter.get("/farmer/villages", async (_req, res) => {
+  res.json(await farmerApp.villages());
+});
+
+const signUp = z
+  .object({
+    name,
+    phone,
+    villageId: id,
+    password,
+    acres: z.number().positive().max(500),
+    crop: z.enum(["SOYBEAN", "WHEAT", "OTHER"]),
+  })
+  .strict();
+farmerAppRouter.post("/farmer/register", validate({ body: signUp }), async (req, res) => {
+  res.status(201).json(await farmerApp.register(req.body));
 });
 
 farmerAppRouter.post("/farmer/password", requireFarmer, validate({ body: z.object({ password }) }), async (req, res) => {

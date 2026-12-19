@@ -77,13 +77,15 @@ it("keeps operators out of staff routes", async () => {
   expect((await request(app).get("/api/districts").set(as("OPERATOR"))).status).toBe(200);
 });
 
-it("lets a manager add operators but not managers", async () => {
+it("lets only the owner add staff, and never a second owner", async () => {
   const body = { name: "Raju Verma", phone: newUserPhone, password: "demo123", hourlyPay: 120 };
   const create = (role: string, by: Tester) => request(app).post("/api/users").set(as(by)).send({ ...body, role });
 
   expect((await create("MANAGER", "MANAGER")).status).toBe(403);
+  expect((await create("OPERATOR", "MANAGER")).status).toBe(403);
   expect((await create("OPERATOR", "OPERATOR")).status).toBe(403);
-  const made = await create("OPERATOR", "MANAGER");
+  expect((await create("OWNER", "OWNER")).status).toBe(403);
+  const made = await create("OPERATOR", "OWNER");
   expect(made.status).toBe(201);
   expect(made.body).toEqual({ id: expect.any(String), name: "Raju Verma", role: "OPERATOR", phone: newUserPhone, hourlyPay: 120 });
   expect((await create("MANAGER", "OWNER")).status).toBe(409);
