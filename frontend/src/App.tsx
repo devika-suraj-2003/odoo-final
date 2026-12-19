@@ -23,6 +23,11 @@ import { FarmerBillPage } from '@/pages/billing/FarmerBillPage'
 import { Reminders } from '@/pages/billing/Reminders'
 import { PublicBill } from '@/pages/billing/PublicBill'
 import { Tools } from '@/pages/tools/Tools'
+import { Machines } from '@/pages/fleet/Machines'
+import { MachineDetail } from '@/pages/fleet/MachineDetail'
+import { ServiceBoard } from '@/pages/fleet/ServiceBoard'
+import { Parts, Preseason } from '@/pages/fleet/Parts'
+import { DieselLog } from '@/pages/fleet/DieselLog'
 import type { Role } from '@/types'
 
 const OM: Role[] = ['OWNER', 'MANAGER']
@@ -47,16 +52,16 @@ const desk: { path: string; titleKey?: string; title?: string; roles: Role[]; el
   { path: '/billing/:farmerId', roles: OM, element: <FarmerBillPage /> },
   { path: '/reminders', roles: OM, element: <Reminders /> },
   { path: '/messages', titleKey: 'nav.messages', roles: OM },
-  { path: '/machines', titleKey: 'nav.machines', roles: OM },
-  { path: '/machines/:id', title: 'Machine', roles: OM },
-  { path: '/diesel', titleKey: 'nav.diesel', roles: OM },
+  { path: '/machines', roles: [...OM, 'MECHANIC'], element: <Machines /> },
+  { path: '/machines/:id', roles: [...OM, 'MECHANIC'], element: <MachineDetail /> },
+  { path: '/diesel', roles: OM, element: <DieselLog /> },
   { path: '/emi', titleKey: 'nav.emi', roles: OWNER },
   { path: '/payroll', titleKey: 'nav.payroll', roles: OWNER },
   { path: '/settings', titleKey: 'nav.settings', roles: OWNER },
-  { path: '/mechanic', titleKey: 'nav.serviceBoard', roles: ['MECHANIC'] },
-  { path: '/mechanic/breakdowns', titleKey: 'nav.breakdowns', roles: ['MECHANIC'] },
-  { path: '/parts', titleKey: 'nav.parts', roles: ['OWNER', 'MANAGER', 'MECHANIC'] },
-  { path: '/parts/preseason', titleKey: 'nav.preseason', roles: ['MECHANIC', 'OWNER', 'MANAGER'] },
+  { path: '/mechanic', roles: ['MECHANIC', 'OWNER', 'MANAGER'], element: <ServiceBoard /> },
+  { path: '/mechanic/breakdowns', roles: ['MECHANIC', 'OWNER', 'MANAGER'], element: <ServiceBoard historyOnly /> },
+  { path: '/parts', roles: ['OWNER', 'MANAGER', 'MECHANIC'], element: <Parts /> },
+  { path: '/parts/preseason', roles: ['MECHANIC', 'OWNER', 'MANAGER'], element: <Preseason /> },
 ]
 
 const phone = [

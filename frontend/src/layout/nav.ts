@@ -28,7 +28,7 @@ export const NAV: NavItem[] = [
   { to: '/tools', label: 'nav.tools', icon: Sprout, roles: OM, group: 'operations' },
   { to: '/khata', label: 'nav.billing', icon: IndianRupee, roles: OM, group: 'money' },
   { to: '/messages', label: 'nav.messages', icon: MessageSquare, roles: OM, group: 'operations' },
-  { to: '/machines', label: 'nav.machines', icon: Tractor, roles: OM, group: 'fleet' },
+  { to: '/machines', label: 'nav.machines', icon: Tractor, roles: [...OM, 'MECHANIC'], group: 'fleet' },
   { to: '/diesel', label: 'nav.diesel', icon: Fuel, roles: OM, group: 'fleet' },
   { to: '/emi', label: 'nav.emi', icon: HandCoins, roles: ['OWNER'], group: 'money' },
   { to: '/payroll', label: 'nav.payroll', icon: Clock, roles: ['OWNER'], group: 'money' },

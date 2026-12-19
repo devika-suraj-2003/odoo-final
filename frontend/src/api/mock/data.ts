@@ -1,5 +1,5 @@
 // Mock data for hours 0-3 only. Replaced by Devika's seed data through the real API.
-import type { SmallTool, ToolRental, LedgerEntry, Part, Booking, District, Farmer, FarmerGroup, Field, Machine, Request, User, Village, Alert, RainTotal } from '@/types'
+import type { BreakdownReport, DieselFill, ServiceRecord, SmallTool, ToolRental, LedgerEntry, Part, Booking, District, Farmer, FarmerGroup, Field, Machine, Request, User, Village, Alert, RainTotal } from '@/types'
 
 export const users: User[] = [
   { id: 1, name: 'Devika Suraj', phone: '9826000001', role: 'OWNER' },
@@ -156,4 +156,36 @@ export const rentals: ToolRental[] = [
   { id: 2, toolId: 2, farmerId: 8, outAt: daysAgo(9), dueAt: daysAgo(4), deposit: 1000 },
   { id: 3, toolId: 4, farmerId: 1, outAt: daysAgo(1), dueAt: daysAgo(-2), deposit: 1000 },
   { id: 4, toolId: 6, farmerId: 6, outAt: daysAgo(2), dueAt: daysAgo(-1), deposit: 1000 },
+]
+
+export const breakdowns: BreakdownReport[] = [
+  { id: 1, machineId: 14, partId: 3, note: 'Belt snapped while harvesting in Sonkatch', reportedBy: 'Raju Verma', at: new Date(Date.now() - 40 * 60_000).toISOString(), status: 'OPEN', affectedTokens: [91, 92, 93] },
+  { id: 2, machineId: 6, partId: 2, note: 'Hydraulic hose leaking', reportedBy: 'Arjun Bhil', at: daysAgo(3), status: 'FIXED', fixedAt: daysAgo(3), affectedTokens: [] },
+]
+const fill = (id: number, machineId: number, op: string, days: number, litres: number, hoursWorked: number, lph = 4.5): DieselFill => {
+  const expectedLitres = Math.round(hoursWorked * lph)
+  return { id, machineId, operatorName: op, at: daysAgo(days), litres, amount: litres * 94, hoursWorked, expectedLitres, flagged: litres > expectedLitres * 1.2 }
+}
+export const dieselFills: DieselFill[] = [
+  fill(1, 3, 'Gautham Krishna', 0.3, 28, 6),
+  fill(2, 1, 'Raju Verma', 1, 40, 6),
+  fill(3, 2, 'Sanjay Malviya', 1, 30, 7),
+  fill(4, 4, 'Arjun Bhil', 2, 25, 5.5),
+  fill(5, 15, 'Mohan Yadav', 2, 95, 8, 12),
+  fill(6, 3, 'Gautham Krishna', 3, 32, 7),
+  fill(7, 5, 'Raju Verma', 4, 52, 7),
+]
+export const services: ServiceRecord[] = [
+  { id: 1, machineId: 14, at: daysAgo(60), atHours: 2100, note: 'Oil, filters, belt check', by: 'Dhananjay Krishna' },
+  { id: 2, machineId: 1, at: daysAgo(20), atHours: 1100, note: 'Engine oil and air filter', by: 'Dhananjay Krishna' },
+  { id: 3, machineId: 3, at: daysAgo(25), atHours: 1260, note: 'Rotavator blades replaced (6)', by: 'Dhananjay Krishna' },
+]
+/** Spares to have in store before kharif, per machine of that type. */
+export const preseasonNeed: { partId: number; perMachine: number }[] = [
+  { partId: 1, perMachine: 6 },
+  { partId: 2, perMachine: 1 },
+  { partId: 3, perMachine: 2 },
+  { partId: 4, perMachine: 1 },
+  { partId: 5, perMachine: 0.5 },
+  { partId: 6, perMachine: 2 },
 ]

@@ -1,7 +1,7 @@
 // Every screen talks to the backend through this file only.
 // VITE_USE_MOCK=true -> mock data; false -> Athul's API at VITE_API_URL.
 import axios, { AxiosError } from 'axios'
-import type { ReturnResult, SmallTool, ToolRental, FarmerBill, KhataRow, LedgerEntry, PayMethod, Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
+import type { BreakdownReport, DieselFill as DieselFillRow, ServiceRecord, ReturnResult, SmallTool, ToolRental, FarmerBill, KhataRow, LedgerEntry, PayMethod, Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
 import * as mock from './mock/data'
 import { settleTool, TOOL_DEPOSIT, bookingMessage, NEEDS_TRACTOR, TRAVEL_MINUTES, workHours } from '@/lib/booking'
 
@@ -173,6 +173,10 @@ function billFor(farmerId: number): FarmerBill {
   let running = 0
   const entries = mock.ledger.filter((e) => e.farmerId === farmerId).sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ ...e, running: (running += e.amount) }))
   return { farmer: row, entries, balance: row.balance, billToken: `b${farmerId}`, upiId: mock.UPI_ID }
+}
+
+function joinBreakdown(b: BreakdownReport): BreakdownReport {
+  return { ...b, machineName: mock.machines.find((m) => m.id === b.machineId)?.name, partName: mock.parts.find((p) => p.id === b.partId)?.name }
 }
 
 function joinJob(b: Booking): Booking {
@@ -400,7 +404,10 @@ export const api = {
       const m = mock.machines.find((x) => x.id === input.machineId)
       const hoursSinceFill = 6
       const expectedLitres = Math.round(hoursSinceFill * (m?.expectedLitresPerHour ?? 4.5))
-      return wait({ expectedLitres, flagged: input.litres > expectedLitres * 1.2 })
+      const flagged = input.litres > expectedLitres * 1.2
+      const me = mock.users.find((u) => u.id === Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', '')))
+      mock.dieselFills.unshift({ id: Date.now(), machineId: input.machineId, operatorName: me?.name ?? 'Operator', at: new Date().toISOString(), litres: input.litres, amount: input.amount, hoursWorked: hoursSinceFill, expectedLitres, flagged })
+      return wait({ expectedLitres, flagged })
     },
     pay: (): Promise<PayWeek> => {
       if (!USE_MOCK) return get('/op/pay')
@@ -416,6 +423,8 @@ export const api = {
       const affected = mock.bookings.filter((b) => (b.machineId === input.machineId || b.tractorId === input.machineId) && b.status === 'CONFIRMED').map((b) => b.token)
       const m = mock.machines.find((x) => x.id === input.machineId)
       if (m) m.status = 'BROKEN'
+      const me = mock.users.find((u) => u.id === Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', '')))
+      mock.breakdowns.unshift({ id: Date.now(), machineId: input.machineId, partId: input.partId || null, note: input.note || 'Reported from field', reportedBy: me?.name ?? 'Operator', at: new Date().toISOString(), status: 'OPEN', affectedTokens: affected })
       return wait({ part, inStock: !!part && part.qty > 0, mechanicName: 'Dhananjay Krishna', affectedTokens: affected }, 500)
     },
   },
@@ -490,7 +499,58 @@ export const api = {
     },
   },
 
-  parts: { list: (): Promise<Part[]> => (USE_MOCK ? wait(mock.parts) : get('/parts')) },
+  parts: {
+    list: (): Promise<Part[]> => (USE_MOCK ? wait(mock.parts) : get('/parts')),
+    adjust: (id: number, delta: number): Promise<Part> => {
+      if (!USE_MOCK) return post(`/parts/${id}/adjust`, { delta })
+      const p = mock.parts.find((x) => x.id === id)!
+      if (p.qty + delta < 0) return Promise.reject({ error: 'Not enough in store' })
+      p.qty += delta
+      return wait(p, 120)
+    },
+    /** What the store needs before the season, from how many machines of each type we run. */
+    preseason: (): Promise<{ part: Part; need: number; short: number }[]> => {
+      if (!USE_MOCK) return get('/parts/preseason')
+      return wait(mock.preseasonNeed.map((n) => {
+        const part = mock.parts.find((p) => p.id === n.partId)!
+        const count = part.forType === 'ANY' ? mock.machines.filter((m) => m.engineHours > 0).length : mock.machines.filter((m) => m.type === part.forType).length
+        const need = Math.ceil(count * n.perMachine)
+        return { part, need, short: Math.max(0, need - part.qty) }
+      }))
+    },
+  },
+
+  fleet: {
+    machine: (id: number): Promise<{ machine: Machine; services: ServiceRecord[]; fills: DieselFillRow[]; breakdowns: BreakdownReport[] }> => {
+      if (!USE_MOCK) return get(`/machines/${id}`)
+      const machine = mock.machines.find((m) => m.id === id)
+      if (!machine) return Promise.reject({ error: 'Machine not found' })
+      return wait({ machine, services: mock.services.filter((x) => x.machineId === id).sort((a, b) => b.at.localeCompare(a.at)), fills: mock.dieselFills.filter((x) => x.machineId === id), breakdowns: mock.breakdowns.filter((x) => x.machineId === id).map(joinBreakdown) })
+    },
+    service: (id: number, note: string): Promise<Machine> => {
+      if (!USE_MOCK) return post(`/machines/${id}/service`, { note })
+      const m = mock.machines.find((x) => x.id === id)!
+      m.lastServiceAtHours = m.engineHours
+      mock.services.push({ id: Date.now(), machineId: id, at: new Date().toISOString(), atHours: m.engineHours, note, by: 'Dhananjay Krishna' })
+      return wait(m)
+    },
+    breakdowns: (): Promise<BreakdownReport[]> => (USE_MOCK ? wait(mock.breakdowns.map(joinBreakdown)) : get('/breakdowns')),
+    /** FIXING -> machine in repair; FIXED -> machine available again and the part comes out of the store. */
+    setBreakdown: (id: number, status: BreakdownReport['status']): Promise<BreakdownReport> => {
+      if (!USE_MOCK) return http.patch<BreakdownReport>(`/breakdowns/${id}`, { status }).then((r) => r.data)
+      const b = mock.breakdowns.find((x) => x.id === id)!
+      if (status === 'FIXED') {
+        const part = mock.parts.find((p) => p.id === b.partId)
+        if (part && part.qty < 1) return Promise.reject({ error: `${part.name} is not in store. Order it first.` })
+        if (part) part.qty -= 1
+        b.fixedAt = new Date().toISOString()
+        mock.machines.find((m) => m.id === b.machineId)!.status = 'AVAILABLE'
+      }
+      b.status = status
+      return wait(joinBreakdown(b))
+    },
+    diesel: (): Promise<DieselFillRow[]> => (USE_MOCK ? wait(mock.dieselFills.map((f) => ({ ...f, machineName: mock.machines.find((m) => m.id === f.machineId)?.name })).sort((a, b) => b.at.localeCompare(a.at))) : get('/diesel')),
+  },
 
   rain: { totals: (): Promise<RainTotal[]> => (USE_MOCK ? wait(mock.rain) : get('/rain')) },
 }

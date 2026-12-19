@@ -255,3 +255,39 @@ export interface ReturnResult {
   refund: number
   extraDamage: number
 }
+
+export interface BreakdownReport {
+  id: number
+  machineId: number
+  partId?: number | null
+  note: string
+  reportedBy: string
+  at: string
+  status: 'OPEN' | 'FIXING' | 'FIXED'
+  fixedAt?: string | null
+  affectedTokens: number[]
+  machineName?: string
+  partName?: string
+}
+
+export interface DieselFill {
+  id: number
+  machineId: number
+  operatorName: string
+  at: string
+  litres: number
+  amount: number
+  hoursWorked: number
+  expectedLitres: number
+  flagged: boolean
+  machineName?: string
+}
+
+export interface ServiceRecord {
+  id: number
+  machineId: number
+  at: string
+  atHours: number
+  note: string
+  by: string
+}
