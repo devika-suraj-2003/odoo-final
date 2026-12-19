@@ -146,9 +146,13 @@ export const extra = {
   },
 
   dashboard: {
-    owner: () => {
-      // Busiest 12 machines only, so the chart stays readable
-      if (live('money')) return get<OwnerDash>('/dashboard/owner').then((d) => ({ ...d, machines: [...d.machines].sort((x, y) => y.pct - x.pct).slice(0, 12) }))
+    owner: (period: DashPeriod = 'season') => {
+      // Busiest 12 machines only, so the chart stays readable; all of them for sharing
+      if (live('money'))
+        return get<OwnerDash>(`/dashboard/owner?period=${period}`).then((d) => {
+          const sorted = [...d.machines].sort((x, y) => y.pct - x.pct)
+          return { ...d, allMachines: sorted, machines: sorted.slice(0, 12) }
+        })
       const days = Array.from({ length: 14 }, (_, i) => {
         const d = addDays(new Date(), i - 13)
         const wave = Math.round(18000 + 9000 * Math.sin(i / 2) + i * 900)
@@ -161,7 +165,20 @@ export const extra = {
       const lostRequests = mock.requests.filter((r) => r.lostDemand).length
       const lostDemand = { farmers: 14 + lostRequests, type: 'SEED_DRILL' as MachineType, acres: 58 + lostRequests * 4, amount: (58 + lostRequests * 4) * 900, paybackDays: 34 }
       const ledgerOut = mock.farmers.reduce((s, f) => s + mock.ledger.filter((e) => e.farmerId === f.id).reduce((a, e) => a + e.amount, 0), 0)
+      const scale = period === 'today' ? 1 / 30 : period === 'week' ? 7 / 30 : 4
+      const income = Math.round((days.reduce((s, d) => s + d.revenue, 0) + 140000) * scale)
+      const cost = Math.round(income * 0.38)
+      const owedByVillage = new Map<string, number>()
+      for (const f of mock.farmers) {
+        const owed = mock.ledger.filter((e) => e.farmerId === f.id).reduce((a, e) => a + e.amount, 0)
+        const v = mock.villages.find((x) => x.id === f.villageId)?.name ?? '—'
+        if (owed > 0) owedByVillage.set(v, (owedByVillage.get(v) ?? 0) + owed)
+      }
       return wait<OwnerDash>({
+        period, income, cost, profit: income - cost,
+        split: { cash: Math.round(income * 0.45), upi: Math.round(income * 0.35), credit: income - Math.round(income * 0.45) - Math.round(income * 0.35) },
+        duesByVillage: [...owedByVillage].map(([villageName, amount]) => ({ villageName, amount })).sort((a, b) => b.amount - a.amount),
+        allMachines: [...utilisation].sort((a, b) => b.pct - a.pct),
         revenueMonth: days.reduce((s, d) => s + d.revenue, 0) + 140000,
         outstanding: ledgerOut,
         utilisation: Math.round(utilisation.reduce((s, u) => s + u.pct, 0) / utilisation.length),
@@ -254,14 +271,25 @@ export const extra = {
   },
 }
 
+export type DashPeriod = 'today' | 'week' | 'season'
+export interface DashMachine { machineId?: Id; name: string; pct: number; income?: number; cost?: number }
 export interface OwnerDash {
+  period: DashPeriod
+  /** For the chosen period */
+  income: number
+  cost: number
+  profit: number
+  split: { cash: number; upi: number; credit: number }
+  duesByVillage: { villageId?: Id; villageName: string; amount: number }[]
+  /** Every machine, for the share summary; `machines` is the busiest 12 for the chart */
+  allMachines: DashMachine[]
   revenueMonth: number
   outstanding: number
   utilisation: number
   emiThisMonth: number
   days: { day: string; revenue: number; bookings: number }[]
   byType: { type: MachineType; revenue: number }[]
-  machines: { name: string; pct: number }[]
+  machines: DashMachine[]
   /** acres only in demo data; paybackDays is null when the machine has no purchase price */
   lostDemand: { farmers: number; type: MachineType; acres?: number; amount: number; paybackDays: number | null }
   topDebtors: { name: string; amount: number }[]

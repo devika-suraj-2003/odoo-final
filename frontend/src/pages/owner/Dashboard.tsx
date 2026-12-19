@@ -1,8 +1,9 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Gauge, HandCoins, IndianRupee, TrendingDown, Wallet } from 'lucide-react'
-import { extra } from '@/api/extra'
+import { FileDown, Gauge, HandCoins, IndianRupee, MessageCircle, TrendingDown, Wallet } from 'lucide-react'
+import { extra, type DashPeriod, type OwnerDash } from '@/api/extra'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
 import { StatCard } from '@/components/StatCard'
@@ -11,6 +12,7 @@ import { Card } from '@/components/ui/card'
 import { useAuth } from '@/auth/AuthContext'
 import { useT } from '@/i18n/I18nProvider'
 import { formatRupees } from '@/lib/units'
+import { cn } from '@/lib/utils'
 
 const TYPE_COLOR = { TRACTOR_ROTAVATOR: '#2e6f40', SEED_DRILL: '#68ba7f', HARVESTER: '#c05800', STRAW_REAPER: '#713600' }
 // Axis label: ₹750, ₹1.5k, ₹12k, ₹1.2L
@@ -29,13 +31,75 @@ function niceTicks(max: number) {
   return [0, 1, 2, 3, 4].map((i) => i * step)
 }
 
+const PERIODS: DashPeriod[] = ['today', 'week', 'season']
+
+/** Indian grouping in plain text for WhatsApp: Rs 1,20,000 */
+const rs = (n: number) => `Rs ${Math.round(n).toLocaleString('en-IN')}`
+
+/** Short summary of the chosen period, ready to send on WhatsApp */
+export function shareText(d: OwnerDash, t: (key: string, vars?: Record<string, string>) => string, today: string) {
+  const villages = [...d.duesByVillage].sort((a, b) => b.amount - a.amount).slice(0, 3)
+  const ms = [...d.allMachines].sort((a, b) => b.pct - a.pct)
+  const busiest = ms[0]
+  const idlest = ms[ms.length - 1]
+  const lines = [
+    `*${t('share.title', { period: t(`share.period.${d.period}`) })}*`,
+    today,
+    '',
+    `${t('share.income')}: ${rs(d.income)}`,
+    `${t('share.cost')}: ${rs(d.cost)}`,
+    `${t('share.profit')}: ${rs(d.profit)}`,
+    `${t('share.dues')}: ${rs(d.outstanding)}`,
+  ]
+  if (villages.length) {
+    lines.push('', `${t('share.topVillages')}:`)
+    villages.forEach((v, i) => lines.push(`${i + 1}. ${v.villageName}: ${rs(v.amount)}`))
+  }
+  if (busiest) lines.push('', `${t('share.busiest')}: ${busiest.name} (${busiest.pct}%)`)
+  if (idlest && idlest !== busiest) lines.push(`${t('share.idlest')}: ${idlest.name} (${idlest.pct}%)`)
+  return lines.join('\n')
+}
+
 export function Dashboard() {
   const { t } = useT()
   const { user } = useAuth()
-  const q = useQuery({ queryKey: ['owner-dash'], queryFn: extra.dashboard.owner })
+  const [period, setPeriod] = useState<DashPeriod>('season')
+  const q = useQuery({ queryKey: ['owner-dash', period], queryFn: () => extra.dashboard.owner(period) })
+  const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+
+  // Share as PDF: the browser's print dialog, with print CSS for a clean A4 page (index.css, @media print)
+  const sharePdf = () => window.print()
+  // Share on WhatsApp: the summary as text; WhatsApp lets the owner pick the chat
+  const shareWhatsApp = () => {
+    if (!q.data) return
+    window.open(`https://wa.me/?text=${encodeURIComponent(shareText(q.data, t, today))}`, '_blank', 'noopener')
+  }
+
   return (
-    <div>
-      <PageHeader title={t('dash.hello', { name: user?.name.split(' ')[0] ?? '' })} description={t('dash.hint')} />
+    <div className="owner-report">
+      {/* Only on paper */}
+      <div className="print-only mb-4 border-b pb-3">
+        <div className="text-xl font-semibold">{t('share.title', { period: t(`share.period.${period}`) })}</div>
+        <div className="text-sm text-muted-foreground">{today}</div>
+      </div>
+      <PageHeader
+        title={t('dash.hello', { name: user?.name.split(' ')[0] ?? '' })}
+        description={t('dash.hint')}
+        actions={
+          <div data-print-hide className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label={t('share.periodLabel')} className="flex rounded-lg border bg-card p-0.5">
+              {PERIODS.map((p) => (
+                <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}
+                  className={cn('rounded-md px-3 py-1.5 text-sm font-medium transition-colors', period === p ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
+                  {t(`share.period.${p}`)}
+                </button>
+              ))}
+            </div>
+            <Button variant="outline" onClick={sharePdf} disabled={!q.data}><FileDown /> {t('share.pdf')}</Button>
+            <Button onClick={shareWhatsApp} disabled={!q.data} className="bg-[#1f7a4d] hover:bg-[#1a6942]"><MessageCircle /> {t('share.whatsapp')}</Button>
+          </div>
+        }
+      />
       <QueryState query={q}>
         {(d) => {
           const revTicks = niceTicks(Math.max(0, ...d.days.map((x) => x.revenue)))
@@ -47,6 +111,28 @@ export function Dashboard() {
               <StatCard label={t('dash.utilisation')} value={`${d.utilisation}%`} icon={Gauge} tone="sky" hint={t('dash.utilHint')} />
               <StatCard label={t('dash.emi')} value={formatRupees(d.emiThisMonth)} icon={HandCoins} tone="amber" />
             </div>
+
+            {/* The chosen period: income, running cost, profit and how it was paid */}
+            <Card className="gap-0 p-0 sm:flex-row">
+              {[
+                { label: t('share.income'), value: d.income, cls: 'text-foreground' },
+                { label: t('share.cost'), value: d.cost, cls: 'text-foreground' },
+                { label: t('share.profit'), value: d.profit, cls: d.profit >= 0 ? 'text-green-700' : 'text-red-600' },
+              ].map((x, i) => (
+                <div key={x.label} className={cn('flex-1 p-5', i > 0 && 'border-t sm:border-t-0 sm:border-l')}>
+                  <div className="text-sm text-muted-foreground">{x.label} · {t(`share.period.${d.period}`)}</div>
+                  <div className={cn('mt-1 text-2xl font-semibold tabular-nums', x.cls)}>{formatRupees(x.value)}</div>
+                </div>
+              ))}
+              <div className="flex-1 border-t p-5 text-sm sm:border-t-0 sm:border-l">
+                <div className="text-muted-foreground">{t('share.split')}</div>
+                <div className="mt-1.5 space-y-0.5 tabular-nums">
+                  <div className="flex justify-between"><span>{t('share.cash')}</span><span>{formatRupees(d.split.cash)}</span></div>
+                  <div className="flex justify-between"><span>UPI</span><span>{formatRupees(d.split.upi)}</span></div>
+                  <div className="flex justify-between"><span>{t('share.credit')}</span><span>{formatRupees(d.split.credit)}</span></div>
+                </div>
+              </div>
+            </Card>
 
             {/* Lost demand card */}
             <Card className="flex-row flex-wrap items-center gap-5 border-amber-200 bg-gradient-to-r from-amber-50 to-white p-5">
@@ -115,6 +201,23 @@ export function Dashboard() {
                 <Button variant="outline" size="sm" asChild className="mt-auto"><Link to="/khata">{t('nav.billing')}</Link></Button>
               </Card>
             </div>
+
+            <Card className="gap-3 p-5">
+              <h2 className="font-semibold">{t('share.duesByVillage')}</h2>
+              {d.duesByVillage.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t('share.noDues')}</p>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead><tr className="text-left text-muted-foreground"><th className="py-1.5 font-medium">{t('share.village')}</th><th className="py-1.5 text-right font-medium">{t('share.owed')}</th></tr></thead>
+                  <tbody>
+                    {[...d.duesByVillage].sort((a, b) => b.amount - a.amount).map((v) => (
+                      <tr key={v.villageId ?? v.villageName} className="border-t"><td className="py-1.5">{v.villageName}</td><td className="py-1.5 text-right font-medium text-red-600 tabular-nums">{formatRupees(v.amount)}</td></tr>
+                    ))}
+                  </tbody>
+                  <tfoot><tr className="border-t font-semibold"><td className="py-1.5">{t('share.total')}</td><td className="py-1.5 text-right tabular-nums">{formatRupees(d.duesByVillage.reduce((s, v) => s + v.amount, 0))}</td></tr></tfoot>
+                </table>
+              )}
+            </Card>
           </div>
           )
         }}

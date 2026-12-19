@@ -961,10 +961,17 @@ async function year() {
   // The only check that reads the frontend's source: no API can show whether the screen has the button.
   await step("the owner can share the numbers", [28], async () => {
     const file = path.join(ROOT, "../frontend/src/pages/owner/Dashboard.tsx");
+    const css = path.join(ROOT, "../frontend/src/index.css");
     must(existsSync(file), "frontend/src/pages/owner/Dashboard.tsx not found");
-    const shares = /navigator\.share|clipboard|whatsappLink|wa\.me|jspdf|download|window\.print/i.test(readFileSync(file, "utf8"));
-    must(shares, "The owner dashboard screen has no share, WhatsApp, PDF or copy button, so the numbers cannot be shared");
-    return "the dashboard screen has a way to share";
+    const page = readFileSync(file, "utf8");
+    must(/window\.print\(/.test(page), "No Share as PDF: the owner dashboard never calls window.print()");
+    must(/@media print/.test(readFileSync(css, "utf8")), "No print CSS: Share as PDF would print the sidebar and buttons");
+    must(/wa\.me\/\?text=/.test(page) && /encodeURIComponent/.test(page), "No Share on WhatsApp: no wa.me link with an encoded summary");
+    must(/period/.test(page) && /duesByVillage/.test(page), "The share does not follow the chosen period or leaves out dues by village");
+    // The WhatsApp summary is built from the same numbers this run checked above
+    const d = await dashboard("week");
+    must(d.duesByVillage.length > 0 && d.machines.length > 0, "nothing to summarise for the week");
+    return "Share as PDF (A4 print) and Share on WhatsApp (period summary) on the owner dashboard";
   }, "Dhananjay");
 
   // ------------------------------------------------------------------

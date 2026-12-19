@@ -288,3 +288,18 @@
 .logo-float .lg-word { text-shadow: 0 1px 0 rgb(255 255 255 / 0.9), 0 0 14px rgb(250 248 238 / 0.95), 0 0 28px rgb(250 248 238 / 0.8); }
 .logo-float .lg-word + div { color: #3d3326; text-shadow: 0 0 10px rgb(250 248 238 / 0.95), 0 0 20px rgb(250 248 238 / 0.8); }
 .logo-float svg { filter: drop-shadow(0 6px 14px rgb(29 58 36 / 0.35)); }
+
+/* ---------- Owner report: Share as PDF prints a clean A4 page ---------- */
+.print-only { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  html, body { background: #fff !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  aside, header, [data-print-hide], .owner-report button, .owner-report a[data-slot="button"] { display: none !important; }
+  main { padding: 0 !important; }
+  .page-in { animation: none !important; }
+  .print-only { display: block; }
+  .owner-report [data-slot="card"] { box-shadow: none !important; border: 1px solid #ddd !important; break-inside: avoid; page-break-inside: avoid; }
+  /* Keep the desktop layout and scale it to the A4 width, so charts print as they look on screen */
+  .owner-report { zoom: 0.6; }
+}
