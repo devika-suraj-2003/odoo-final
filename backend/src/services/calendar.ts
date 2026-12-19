@@ -64,7 +64,7 @@ export async function loadTravel(tx: Db, villageIds: string[]): Promise<Travel> 
 }
 
 /** Locks the rows until the transaction ends, so two bookings can never check the same resource at once. */
-export async function lockRows(tx: Db, table: "Machine" | "User", ids: string[]) {
+export async function lockRows(tx: Db, table: "Machine" | "User" | "Booking" | "District", ids: string[]) {
   if (!ids.length) return;
   // Always in id order: two transactions that lock the same rows cannot deadlock.
   await tx.$queryRaw`SELECT id FROM ${Prisma.raw(`"${table}"`)} WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
@@ -112,6 +112,8 @@ interface LoadOptions {
   from: Date;
   /** true when the result will be saved. */
   lock: boolean;
+  /** The booking being moved, so it does not clash with itself. */
+  ignoreBookingId?: string;
 }
 
 export class Calendar {
@@ -122,7 +124,7 @@ export class Calendar {
     readonly travel: Travel,
   ) {}
 
-  static async load(tx: Db, { machineType, choice, villageIds, from, lock }: LoadOptions) {
+  static async load(tx: Db, { machineType, choice, villageIds, from, lock, ignoreBookingId }: LoadOptions) {
     const machineIds = await findMachines(tx, machineType, choice.machineId, "machine");
     const tractorIds = NEEDS_TRACTOR.includes(machineType)
       ? await findMachines(tx, "TRACTOR_ROTAVATOR", choice.tractorId, "tractor")
@@ -142,6 +144,7 @@ export class Calendar {
     const operators = await tx.user.findMany({ where: { id: { in: operatorIds } }, select: { id: true, name: true } });
     const rows = await tx.booking.findMany({
       where: {
+        id: { not: ignoreBookingId },
         status: { in: ACTIVE },
         // One day back covers the travel after an earlier job.
         end: { gt: new Date(from.getTime() - DAY) },

@@ -69,7 +69,7 @@ Password for all four: `demo123`
 
 ### Business rules
 
-- **Season of a booking:** from its start date in India (today if it has none): June to October is KHARIF, the rest is RABI. The crop does not matter.
+- **Season of a booking:** from its start date in India: June to October is KHARIF, the rest is RABI. Without a start date it comes from the crop: SOYBEAN is KHARIF, WHEAT is RABI, OTHER goes by today's date.
 - **End of a booking:** `end` if sent, otherwise from `estQty`. HOUR bookings: that many hours. ACRE bookings: SEED_DRILL 2, HARVESTER 2.5 and STRAW_REAPER 3 acres an hour.
 - **Working hours** for suggested times (`nextFree`, groups): 6:00 to 19:00 IST. A manager may still choose a start outside them.
 - **Tokens** count up per machine type and season. They never restart, not even in a new year.
@@ -128,7 +128,7 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 | `lib/prisma` | `prisma`, and the type `Db` for an optional `tx` |
 | `services/messageService` | `create(farmerId, event, vars, tx?)` saves a message. Pass `{ phone }` instead of the id when the number may be unknown |
 | `services/ledgerService` | `charge(input, tx?)`, `payment(input, tx?)`, `balance(farmerId, tx?)`, `balances(farmerIds, tx?)` for lists |
-| `services/pricingService` | `getRate(machineType, season, groupId?, tx?)`, `seasonFor(at?)` |
+| `services/pricingService` | `getRate(machineType, season, groupId?, tx?)`, `seasonFor(at?)` from a date, `cropSeason(crop)` without one |
 | `services/bookingView` | `bookingInclude` and `toBooking(row)` build the `Booking` shape |
 | `lib/schemas`, `lib/time` | zod pieces (`phone`, `id`, `paging`); `istDay(at?)`, `istDate("2026-06-20")` |
 | `messages/format` | `machineLabel[type]`, `dateText(at)` and `timeText(at)` for {machine}, {date} and {time}. A value can be `{ hi, en }` when the two languages differ |
@@ -380,7 +380,7 @@ File: `farmers.ts`
 
 #### GET /api/rates/quote
 - **Auth:** Staff. Live price on the booking form.
-- **Request:** `?farmerId=far_shivram&machineType=SEED_DRILL&estQty=3&date=2026-06-20` (`date` sets the season, default today)
+- **Request:** `?farmerId=far_shivram&machineType=SEED_DRILL&estQty=3&date=2026-06-20&crop=SOYBEAN` (`date` sets the season; without it, `crop` does; both optional)
 - **Response 200:** `{ "rate": 850, "unit": "ACRE", "source": "GROUP", "season": "KHARIF", "amount": 2550 }` (`source` is `GROUP` or `STANDARD`)
 - **Errors:** 404 farmer, or no rate card for that season
 
@@ -421,17 +421,18 @@ File: `farmers.ts`
 #### POST /api/requests
 - **Auth:** Staff
 - **Request:** `{ "source": "MISSED_CALL", "phone": "9893011122", "note": "Wants a seed drill", "machineType": "SEED_DRILL", "audioUrl": "/uploads/voice-14.ogg" }` (only `source` and `phone` are required)
-- **Response 201:** the request, plus `message`. The farmer is matched by phone. A MISSED_CALL gets a provisional `token`, and `message` is the auto-reply (MISSED_CALL_ACK), a full `Message`. It is sent and saved for unknown numbers too. For other sources `message` is `null`.
+- **Response 201:** the request, plus `message`. The farmer is matched by phone. A MISSED_CALL gets a provisional `token`, and `message` is the auto-reply (MISSED_CALL_ACK), a full `Message` to show in the phone mock-up. It is sent and saved for unknown numbers too. For other sources `message` is `null`.
 
 #### PATCH /api/requests/:id
 - **Auth:** Staff
 - **Request:** `{ "status": "CLOSED", "closedReason": "No seed drill free this week", "lostDemand": true, "machineType": "SEED_DRILL" }`
-- **Response 200:** the request. `CALLED_BACK` also sets `calledBackAt`.
-- **Errors:** 400 CLOSED needs `closedReason`; 404
+- **Response 200:** the request. `CALLED_BACK` also sets `calledBackAt`. Send `lostDemand: true` when it is closed because no machine was free.
+- **To book a request:** send its id as `requestId` in POST /api/bookings. That sets BOOKED, so BOOKED is not allowed here.
+- **Errors:** 400 CLOSED needs `closedReason`; 404; 409 already booked
 
 #### POST /api/uploads
 - **Auth:** Any role. For WhatsApp voice notes; photos can also go inside the JSON body.
-- **Request:** `multipart/form-data` with one `file` (image or audio, up to 10 MB)
+- **Request:** `multipart/form-data` with one `file`, up to 10 MB: jpg, png or webp, or ogg, mp3, m4a, aac, webm, wav or amr audio
 - **Response 201:** `{ "url": "/uploads/voice-14.ogg" }`
 - **Errors:** 400 wrong type or too large
 
@@ -441,7 +442,7 @@ File: `bookings.ts`
 
 #### GET /api/bookings
 - **Auth:** Staff. *Paged*, by start time. `search` looks at the farmer's name and phone.
-- **Request:** `?date=2026-06-20&status=CONFIRMED&machineType=SEED_DRILL&farmerId=far_shivram`
+- **Request:** `?date=2026-06-20&status=CONFIRMED&machineType=SEED_DRILL&farmerId=far_shivram`, or a range `?from=2026-06-01&to=2026-06-30&limit=1000`. The range includes both days and always adds every WAITING_RAIN booking. `limit` (or `pageSize`) can be up to 1000 here.
 - **Response 200:** `{ "items": [Booking], "total": 1 }`
 
 #### GET /api/bookings/:id
@@ -466,7 +467,7 @@ One booking per line. Send several lines for a sarpanch group; they run one afte
   - With `groupId`, every farmer must be in that group. The rate always comes from the farmer's own group.
   - `rate` is optional. If it differs from the group or standard rate, `priceOverrideReason` is required and goes to the AuditLog.
   - `start: null` is only for soybean seed drill bookings waiting for rain. They are saved as WAITING_RAIN even if a start is sent.
-  - `requestId` is optional and marks that request BOOKED.
+  - `requestId` is optional and marks that request BOOKED. 409 if it already is.
 - **Response 201:**
 ```json
 {
@@ -516,8 +517,10 @@ For a whole group. Each line gets its own next free time from `start`, with any 
 Move, reassign or confirm. Also used to book a straw reaper suggestion.
 - **Auth:** Staff
 - **Request:** any of `{ "status": "CONFIRMED", "start": "2026-06-21T00:30:00.000Z", "machineId": "mac_drill2", "tractorId": "mac_tractor2", "operatorId": "usr_raju" }`
+  - An id that is left out stays the same; `null` picks a free one. The job keeps its length, and the booking becomes CONFIRMED.
+  - The farmer gets BOOKING_CONFIRMED when the time changes.
 - **Response 200:** `Booking`
-- **Errors:** 400 `status` can only be CONFIRMED here (cancel has its own endpoint, and the operator's job sets IN_PROGRESS and DONE); 404; 409 [Clash](#clash), or the booking has already started
+- **Errors:** 400 `status` can only be CONFIRMED here (cancel has its own endpoint, and the operator's job sets IN_PROGRESS and DONE); 404; 409 [Clash](#clash), or the booking has already started, was cancelled, or still waits for rain
 
 #### PATCH /api/bookings/:id/stuck
 - **Auth:** Staff. The manager decides who pays for stuck time.
@@ -551,7 +554,7 @@ File: `bookings.ts`
 #### GET /api/schedule/free
 - **Auth:** Staff. For the "Free now" panel.
 - **Request:** `?at=2026-06-20T04:00:00.000Z` (default: now)
-- **Response 200:** (`freeUntil` is `null` if nothing is booked later)
+- **Response 200:** (`freeUntil` is when the next trip, job or leave starts, `null` if there is none; machines that are BROKEN or in SERVICE are left out)
 ```json
 {
   "machines": [{ "id": "mac_drill2", "name": "Seed Drill 2", "type": "SEED_DRILL", "freeUntil": "2026-06-20T08:30:00.000Z" }],
@@ -608,7 +611,7 @@ File: `queue.ts`. The public board is under [Public pages](#public-pages).
 #### POST /api/queue/:id/move
 - **Auth:** Staff. `:id` is the booking id.
 - **Request:** `{ "direction": "UP", "reason": "Field floods first, agreed with the group" }` (`UP` or `DOWN`)
-- **Response 200:** `{ "items": [Booking] }`, the two bookings that swapped tokens. The reason is stored in `queueOverrideReason` and the AuditLog.
+- **Response 200:** `{ "items": [Booking] }`, the two bookings that swapped tokens. The reason is stored in `queueOverrideReason` and the AuditLog. Waiting bookings swap with waiting ones and CONFIRMED with CONFIRMED. Booked times do not change. Both farmers get TOKEN_ISSUED with their new token.
 - **Errors:** 400 reason missing; 404; 409 already first or last, or already started
 
 ## Operator phone: jobs
@@ -712,13 +715,15 @@ File: `rain.ts`
 #### POST /api/rain
 - **Auth:** Staff
 - **Request:** `{ "districtId": "dis_indore", "mm": 38, "date": "2026-06-19" }` (`date` is optional, default today)
-- **Response 201:** `{ "total": 102, "crossed": true, "confirmed": [104, 105], "bookings": [Booking] }`. Once the total reaches 100 mm, waiting bookings are confirmed in token order and the farmers get SEED_DRILL_CONFIRMED.
-- **Errors:** 400 `mm` must be above 0; 404
+- **Response 201:** `{ "total": 102, "crossed": true, "confirmed": [104, 105], "stillWaiting": [108], "bookings": [Booking] }`. `confirmed` and `stillWaiting` are tokens, and `bookings` are the confirmed ones.
+  - From 100 mm, waiting bookings are confirmed in token order, from 6:00 the next morning, and the farmers get SEED_DRILL_CONFIRMED. Those without a free time in 7 days are in `stillWaiting`, and the next reading tries them again.
+  - `crossed` is `true` only for the reading that passes 100 mm.
+- **Errors:** 400 `mm` must be above 0, or `date` is in the future; 404
 
 #### GET /api/rain/preview
 - **Auth:** Staff. For the rain simulator; saves nothing.
 - **Request:** `?districtId=dis_indore&mm=100` (`mm` is the district **total** to try, not the amount to add)
-- **Response 200:** `{ "currentMm": 64, "crossed": true, "bookings": [{ "bookingId": "bkg_104", "token": 104, "farmerName": "Shivram Patel", "villageName": "Sanwer", "start": "2026-06-20T00:30:00.000Z", "machineName": "Seed Drill 1" }] }`
+- **Response 200:** `{ "currentMm": 64, "crossed": true, "bookings": [{ "bookingId": "bkg_104", "token": 104, "farmerName": "Shivram Patel", "villageName": "Sanwer", "start": "2026-06-20T00:30:00.000Z", "machineName": "Seed Drill 1" }], "stillWaiting": [108] }`
 - **Errors:** 404
 
 #### GET /api/rain-delay/preview
@@ -1098,13 +1103,13 @@ No token needed. Never return phone numbers of other farmers, staff details or i
   "rain": [{ "districtName": "Indore", "mm": 64, "threshold": 100 }],
   "queues": [{
     "machineType": "SEED_DRILL",
-    "nowServing": [{ "token": 101, "villageName": "Betma" }],
-    "next": [{ "token": 104, "villageName": "Sanwer", "start": "2026-06-20T04:00:00.000Z" }],
-    "waiting": [{ "token": 108, "villageName": "Depalpur", "reason": "RAIN" }]
+    "nowServing": [{ "token": 101, "season": "KHARIF", "villageName": "Betma" }],
+    "next": [{ "token": 104, "season": "KHARIF", "villageName": "Sanwer", "start": "2026-06-20T04:00:00.000Z" }],
+    "waiting": [{ "token": 108, "season": "KHARIF", "villageName": "Depalpur", "reason": "RAIN" }]
   }]
 }
 ```
-  `reason` is `RAIN` or `SLOT`.
+  `reason` is `RAIN` or `SLOT`. There is one entry per machine type, also when it is empty. `next` has today's and later bookings by time. Each season has its own tokens, so the same number can appear once for KHARIF and once for RABI: show `season` too.
 
 #### GET /api/public/bill/:token
 - **File:** `ledger.ts` (Gautham). `:token` is `Farmer.billToken`.
