@@ -1,3 +1,4 @@
+import type { Id } from '@/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { format } from 'date-fns'
@@ -19,7 +20,7 @@ export function Rain() {
   const totals = useQuery({ queryKey: ['rain'], queryFn: api.rain.totals })
   const waiting = useQuery({ queryKey: ['rain-waiting'], queryFn: extra.rain.waiting })
   const log = useQuery({ queryKey: ['rain-log'], queryFn: extra.rain.log })
-  const [district, setDistrict] = useState(2)
+  const [district, setDistrict] = useState<Id>(2)
   const [mm, setMm] = useState(20)
   const record = useMutation({
     mutationFn: () => extra.rain.record(district, mm),
@@ -29,7 +30,7 @@ export function Rain() {
       else toast.success(t('rain.saved', { total: String(r.total) }))
     },
   })
-  const name = (id: number) => totals.data?.find((r) => r.districtId === id)?.districtName ?? ''
+  const name = (id: Id) => totals.data?.find((r) => r.districtId === id)?.districtName ?? ''
   const cur = totals.data?.find((r) => r.districtId === district)?.mm ?? 0
   const after = cur + mm
   const waitN = waiting.data?.find((w) => w.districtId === district)?.count ?? 0

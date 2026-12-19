@@ -1,6 +1,9 @@
 // Mirrors the shared table list in the briefing PDFs.
 // When Athul pushes schema.prisma at hour 1, update names here to match it exactly.
 
+/** Ids are strings (cuid) from the real API, numbers in the demo data */
+export type Id = string | number
+
 export type Role = 'OWNER' | 'MANAGER' | 'OPERATOR' | 'MECHANIC'
 export type MachineType = 'TRACTOR_ROTAVATOR' | 'SEED_DRILL' | 'HARVESTER' | 'STRAW_REAPER'
 export type MachineStatus = 'AVAILABLE' | 'BUSY' | 'BROKEN' | 'SERVICE'
@@ -11,7 +14,7 @@ export type Unit = 'HOUR' | 'ACRE' | 'DAY'
 export type Crop = 'SOYBEAN' | 'WHEAT' | 'OTHER'
 
 export interface User {
-  id: number
+  id: Id
   name: string
   phone: string
   role: Role
@@ -19,26 +22,26 @@ export interface User {
 }
 
 export interface District {
-  id: number
+  id: Id
   name: string
   /** acres per bigha in this district */
   bighaToAcre: number
 }
 
 export interface Village {
-  id: number
+  id: Id
   name: string
-  districtId: number
+  districtId: Id
   lat?: number
   lng?: number
 }
 
 export interface Farmer {
-  id: number
+  id: Id
   name: string
   phone: string
-  villageId: number
-  groupId?: number | null
+  villageId: Id
+  groupId?: Id | null
   language: 'hi' | 'en'
   reliabilityScore: number
   passbookToken?: string
@@ -48,11 +51,11 @@ export interface Farmer {
 }
 
 export interface Field {
-  id: number
-  farmerId: number
+  id: Id
+  farmerId: Id
   name: string
-  villageId: number
-  districtId: number
+  villageId: Id
+  districtId: Id
   acres: number
   enteredValue: number
   enteredUnit: 'BIGHA' | 'ACRE'
@@ -60,10 +63,10 @@ export interface Field {
 }
 
 export interface FarmerGroup {
-  id: number
+  id: Id
   name: string
-  leaderFarmerId: number
-  memberIds: number[]
+  leaderFarmerId: Id
+  memberIds: Id[]
   /** agreed rate per machine type, rupees per unit */
   rates: Partial<Record<MachineType, number>>
 }
@@ -82,7 +85,7 @@ export const STANDARD_RATES: Record<MachineType, { rate: number; unit: Unit }> =
 }
 
 export interface Machine {
-  id: number
+  id: Id
   name: string
   type: MachineType
   regNo?: string
@@ -94,16 +97,16 @@ export interface Machine {
 }
 
 export interface Booking {
-  id: number
+  id: Id
   token: number
-  farmerId: number
-  fieldId: number
-  groupId?: number | null
+  farmerId: Id
+  fieldId: Id
+  groupId?: Id | null
   crop: Crop
   machineType: MachineType
-  machineId?: number | null
-  tractorId?: number | null
-  operatorId?: number | null
+  machineId?: Id | null
+  tractorId?: Id | null
+  operatorId?: Id | null
   start?: string | null
   end?: string | null
   travelMinutesBefore?: number
@@ -131,10 +134,10 @@ export interface Booking {
 }
 
 export interface Request {
-  id: number
+  id: Id
   source: RequestSource
   phone: string
-  farmerId?: number | null
+  farmerId?: Id | null
   farmerName?: string
   note?: string
   audioUrl?: string | null
@@ -146,7 +149,7 @@ export interface Request {
 }
 
 export interface RainTotal {
-  districtId: number
+  districtId: Id
   districtName: string
   mm: number
 }
@@ -178,7 +181,7 @@ export interface ApiError {
 }
 
 export interface Part {
-  id: number
+  id: Id
   name: string
   forType: MachineType | 'ANY'
   qty: number
@@ -198,8 +201,8 @@ export type PayMethod = 'CASH' | 'UPI' | 'AFTER_MANDI'
 
 /** One line of a farmer's khata. amount > 0 = farmer owes, amount < 0 = farmer paid. */
 export interface LedgerEntry {
-  id: number
-  farmerId: number
+  id: Id
+  farmerId: Id
   date: string
   kind: LedgerKind
   text: string
@@ -225,15 +228,15 @@ export interface FarmerBill {
 }
 
 export interface SmallTool {
-  id: number
+  id: Id
   name: string
   status: 'IN_STORE' | 'OUT' | 'DAMAGED'
 }
 
 export interface ToolRental {
-  id: number
-  toolId: number
-  farmerId: number
+  id: Id
+  toolId: Id
+  farmerId: Id
   outAt: string
   dueAt: string
   returnedAt?: string | null
@@ -257,9 +260,9 @@ export interface ReturnResult {
 }
 
 export interface BreakdownReport {
-  id: number
-  machineId: number
-  partId?: number | null
+  id: Id
+  machineId: Id
+  partId?: Id | null
   note: string
   reportedBy: string
   at: string
@@ -271,8 +274,8 @@ export interface BreakdownReport {
 }
 
 export interface DieselFill {
-  id: number
-  machineId: number
+  id: Id
+  machineId: Id
   operatorName: string
   at: string
   litres: number
@@ -284,8 +287,8 @@ export interface DieselFill {
 }
 
 export interface ServiceRecord {
-  id: number
-  machineId: number
+  id: Id
+  machineId: Id
   at: string
   atHours: number
   note: string

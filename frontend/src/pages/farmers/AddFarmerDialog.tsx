@@ -1,3 +1,4 @@
+import { idField, toId } from '@/lib/utils'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Controller, useForm } from 'react-hook-form'
@@ -23,7 +24,7 @@ export function AddFarmerDialog({ open, onOpenChange, defaultPhone, onCreated }:
   const schema = z.object({
     name: z.string().trim().min(3, t('farmer.nameInvalid')),
     phone: z.string().regex(PHONE_REGEX, t('login.phoneInvalid')),
-    villageId: z.coerce.number<string | number>().int().positive(t('farmer.villageRequired')),
+    villageId: idField(t('farmer.villageRequired')),
     groupId: z.string().optional(),
     language: z.enum(['hi', 'en']),
   })
@@ -37,7 +38,7 @@ export function AddFarmerDialog({ open, onOpenChange, defaultPhone, onCreated }:
 
   const mutation = useMutation({
     mutationFn: (v: Values) => {
-      const input: NewFarmer = { name: v.name, phone: v.phone, villageId: v.villageId, language: v.language, groupId: v.groupId && v.groupId !== 'none' ? Number(v.groupId) : null }
+      const input: NewFarmer = { name: v.name, phone: v.phone, villageId: v.villageId, language: v.language, groupId: toId(v.groupId) ?? null }
       return api.farmers.create(input)
     },
     onSuccess: (farmer) => {

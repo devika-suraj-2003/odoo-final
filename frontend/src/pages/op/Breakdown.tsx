@@ -1,3 +1,4 @@
+import type { Id } from '@/types'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -9,19 +10,19 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useT } from '@/i18n/I18nProvider'
-import { cn } from '@/lib/utils'
+import { cn, toId } from '@/lib/utils'
 
 export function Breakdown() {
   const { t } = useT()
   const machines = useQuery({ queryKey: ['machines'], queryFn: api.machines.list })
   const parts = useQuery({ queryKey: ['parts'], queryFn: api.parts.list })
   const [machineId, setMachineId] = useState('3')
-  const [partId, setPartId] = useState<number | null>(null)
+  const [partId, setPartId] = useState<Id | null>(null)
   const [note, setNote] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const send = useMutation({ mutationFn: () => api.op.breakdown({ machineId: Number(machineId), partId, note, photo }), onError: (e) => toast.error(toApiError(e).error) })
-  const machine = machines.data?.find((m) => m.id === Number(machineId))
+  const send = useMutation({ mutationFn: () => api.op.breakdown({ machineId: toId(machineId)!, partId, note, photo }), onError: (e) => toast.error(toApiError(e).error) })
+  const machine = machines.data?.find((m) => m.id === toId(machineId))
   const options = (parts.data ?? []).filter((p) => p.forType === 'ANY' || p.forType === machine?.type)
 
   if (send.data) {

@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useT } from '@/i18n/I18nProvider'
 import { PHONE_REGEX } from '@/lib/units'
 import { cn } from '@/lib/utils'
-import type { Request, RequestSource } from '@/types'
+import type { Id, Request, RequestSource } from '@/types'
 
 const SOURCE: Record<RequestSource, { icon: typeof Phone; cls: string }> = {
   CALL: { icon: PhoneIncoming, cls: 'bg-green-50 text-green-700' },
@@ -52,7 +52,7 @@ export function RequestsInbox() {
     onError: (e) => toast.error(toApiError(e).error),
   })
   const update = useMutation({
-    mutationFn: ({ id, patch }: { id: number; patch: Parameters<typeof api.requests.update>[1] }) => api.requests.update(id, patch),
+    mutationFn: ({ id, patch }: { id: Id; patch: Parameters<typeof api.requests.update>[1] }) => api.requests.update(id, patch),
     onSuccess: invalidate,
     onError: (e) => toast.error(toApiError(e).error),
   })

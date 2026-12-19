@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useT } from '@/i18n/I18nProvider'
-import type { Booking } from '@/types'
+import type { Id, Booking } from '@/types'
 
 function useQueue() {
   const q = useQuery({ queryKey: ['bookings'], queryFn: () => api.bookings.list(), refetchInterval: 15_000 })
@@ -29,7 +29,7 @@ export function QueueManage() {
   const { t } = useT()
   const qc = useQueryClient()
   const { working, next, done, waiting } = useQueue()
-  const set = useMutation({ mutationFn: ({ id, s }: { id: number; s: Booking['status'] }) => api.bookings.setStatus(id, s), onSuccess: () => qc.invalidateQueries({ queryKey: ['bookings'] }) })
+  const set = useMutation({ mutationFn: ({ id, s }: { id: Id; s: Booking['status'] }) => api.bookings.setStatus(id, s), onSuccess: () => qc.invalidateQueries({ queryKey: ['bookings'] }) })
   const row = (b: Booking, action?: React.ReactNode) => (
     <div key={b.id} className="flex items-center gap-3 px-5 py-3">
       <span className="w-14 font-mono text-lg font-semibold">#{b.token}</span>

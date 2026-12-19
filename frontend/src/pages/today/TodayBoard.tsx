@@ -1,19 +1,26 @@
 import { useQuery } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import { AlertTriangle, CalendarCheck, IndianRupee, PhoneMissed, Package, Plus, Sprout, Tractor, Wrench } from 'lucide-react'
+import { AlertTriangle, CalendarCheck, CloudRain, IndianRupee, Mic, PhoneIncoming, PhoneMissed, Package, Plus, Sprout, Tractor, Wrench } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '@/api/api'
 import { MachineIcon } from '@/components/MachineIcon'
 import { QueryState } from '@/components/QueryState'
 import { StatCard } from '@/components/StatCard'
 import { StatusBadge } from '@/components/StatusBadge'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAuth } from '@/auth/AuthContext'
 import { useT } from '@/i18n/I18nProvider'
 import { formatRupees } from '@/lib/units'
 import type { Alert } from '@/types'
+import { cn } from '@/lib/utils'
+
+const ACTIONS = [
+  { to: '/bookings/new', label: 'nav.newBooking', hint: 'act.newHint', icon: Plus, primary: true, warm: false },
+  { to: '/bookings/new?voice=1', label: 'act.speak', hint: 'act.speakHint', icon: Mic, primary: false, warm: true },
+  { to: '/requests', label: 'nav.requests', hint: 'act.reqHint', icon: PhoneIncoming, primary: false, warm: false },
+  { to: '/rain', label: 'nav.rain', hint: 'act.rainHint', icon: CloudRain, primary: false, warm: false },
+]
 
 const ALERT_STYLE: Record<Alert['kind'], { icon: typeof Wrench; cls: string }> = {
   BREAKDOWN: { icon: AlertTriangle, cls: 'bg-red-50 text-red-600' },
@@ -38,11 +45,19 @@ export function TodayBoard() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('today.greetingSub')}</p>
         </div>
-        <Button asChild>
-          <Link to="/bookings/new">
-            <Plus /> {t('nav.newBooking')}
+      </div>
+
+      {/* Big action cards: the four things the office does most, one tap each */}
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+        {ACTIONS.map(({ to, label, hint, icon: Icon, primary, warm }) => (
+          <Link key={to} to={to} className={cn('group flex min-h-24 items-center gap-4 rounded-2xl p-4 shadow-soft transition-[background-color,transform] active:scale-[.98] md:p-5', primary ? 'bg-primary text-white hover:bg-primary/90' : 'border border-black/[.05] bg-white hover:bg-accent/60')}>
+            <span className={cn('grid size-12 shrink-0 place-items-center rounded-xl', primary ? 'bg-white/15' : warm ? 'bg-truffle/10 text-truffle' : 'bg-accent text-primary')}><Icon className="size-6" /></span>
+            <span className="min-w-0">
+              <span className="block text-[17px] font-semibold leading-tight">{t(label)}</span>
+              <span className={cn('mt-0.5 block text-sm', primary ? 'text-white/80' : 'text-muted-foreground')}>{t(hint)}</span>
+            </span>
           </Link>
-        </Button>
+        ))}
       </div>
 
       <QueryState query={query} rows={6}>

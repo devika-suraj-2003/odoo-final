@@ -4,35 +4,52 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Tailwind's green and amber retuned to the forest and truffle families, so every older class matches */
+@theme {
+  --color-green-50: #effaf1; --color-green-100: #dcf5e2; --color-green-200: #b8ebc5; --color-green-300: #8fd8a3;
+  --color-green-400: #68ba7f; --color-green-500: #46975f; --color-green-600: #2e6f40; --color-green-700: #285f37;
+  --color-green-800: #234b2e; --color-green-900: #1d3a24; --color-green-950: #13261a;
+  --color-amber-50: #fdf6e9; --color-amber-100: #fbe9cc; --color-amber-200: #f6d29a; --color-amber-300: #eeb064;
+  --color-amber-400: #e08a35; --color-amber-500: #c96a12; --color-amber-600: #c05800; --color-amber-700: #9a4600;
+  --color-amber-800: #713600; --color-amber-900: #4f2608; --color-amber-950: #38240d;
+}
+
 :root {
-  --radius: 0.625rem;
-  --brand: #16a34a;
-  --brand-dark: #14532d;
-  --background: #eef5f0;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #16a34a;
+  /* "Forest and truffle": Lush forest greens (#2E6F40 #68BA7F #253D2C #CFFFDC)
+     with Chocolate truffle warmth (#C05800 #713600 #38240D #FDFBD4).
+     Green = actions and the land, burnt orange = money and attention, cream = paper */
+  --radius: 0.75rem;
+  --brand: #2e6f40;
+  --brand-dark: #253d2c;
+  --background: #faf8ee;
+  --foreground: #2b1e10;
+  --card: #fffefa;
+  --card-foreground: #2b1e10;
+  --popover: #fffefa;
+  --popover-foreground: #2b1e10;
+  --primary: #2e6f40;
   --primary-foreground: #ffffff;
-  --secondary: #e6f0e9;
-  --secondary-foreground: #0f172a;
-  --muted: #e9f2ec;
-  --muted-foreground: #64748b;
-  --accent: #ecfdf3;
-  --accent-foreground: #166534;
-  --destructive: #dc2626;
-  --warning: #f59e0b;
-  --success: #16a34a;
-  --border: #dbe7df;
-  --input: #e2e8f0;
-  --ring: #22c55e;
-  --sidebar: #14532d;
-  --sidebar-foreground: #d1fae5;
-  --sidebar-accent: rgb(255 255 255 / 0.08);
+  --secondary: #f3efdc;
+  --secondary-foreground: #2b1e10;
+  --muted: #f3efdc;
+  --muted-foreground: #6b5a45;
+  --accent: #e4f7e8;
+  --accent-foreground: #253d2c;
+  --destructive: #b42318;
+  --warning: #c05800;
+  --success: #2e6f40;
+  --border: #ebe4cc;
+  --input: #ddd5bb;
+  --ring: #68ba7f;
+  --sidebar: #253d2c;
+  --sidebar-foreground: #e9f0e4;
+  --sidebar-accent: rgb(207 255 220 / 0.1);
+  --truffle: #c05800;
+  --chocolate: #713600;
+  --mint: #cfffdc;
+  --leaf: #68ba7f;
   /* kept for older class names */
-  --soil: #14532d; --wheat: #f59e0b; --soybean: #16a34a; --monsoon: #0ea5e9; --clay: #dc2626; --paper: #f7f8f7;
+  --soil: #38240d; --wheat: #c05800; --soybean: #2e6f40; --monsoon: #0e7490; --clay: #b42318; --paper: #faf8ee;
 }
 
 .dark {
@@ -78,6 +95,10 @@
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
   --color-success: var(--success);
+  --color-truffle: var(--truffle);
+  --color-chocolate: var(--chocolate);
+  --color-mint: var(--mint);
+  --color-leaf: var(--leaf);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -100,6 +121,8 @@
 
 @layer base {
   * { @apply border-border outline-ring/50; }
+  /* 17px base: every rem size grows a little, so text and tap targets suit outdoor use */
+  html { font-size: 17px; }
   body { @apply bg-background text-foreground antialiased; }
   .big-text { font-size: 112.5%; }
   /* Headings get a bolder display face; body text stays easy to read */
@@ -113,11 +136,48 @@
   background-size: 22px 22px;
 }
 
-/* App background: soft mint with a gentle light from the top, so pages don't feel flat white */
-.app-bg {
-  background-color: var(--background);
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(34 197 94 / 0.14), transparent 60%),
-    radial-gradient(ellipse 50% 40% at 100% 0%, rgb(250 204 21 / 0.08), transparent 60%);
-  background-attachment: fixed;
+/* App background: plain warm paper, the cards carry the content */
+.app-bg { background-color: var(--background); }
+
+/* One entrance: page content fades and rises a few px when a screen opens */
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.page-in { animation: rise-in 260ms cubic-bezier(.2,.7,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { .page-in { animation: none } }
+
+/* Soft card shadow used across the app */
+.shadow-soft { box-shadow: 0 1px 2px rgb(56 36 13 / .05), 0 6px 16px -4px rgb(56 36 13 / .08); }
+
+/* Logo hover, about 2.4 s: a tractor drives across and ploughs the rows, a seed drops, the sprout grows,
+   then the name writes itself. The resting logo is the final frame, so nothing is hidden without hover */
+.dharti-logo svg * { transform-box: view-box; }
+.lg-tractor { opacity: 0; }
+.lg-seed { opacity: 0; transform-origin: 20px 25px; }
+.lg-stem { transform-origin: 20px 25px; }
+.lg-leaf-l { transform-origin: 20px 17px; }
+.lg-leaf-r { transform-origin: 20px 15px; }
+.lg-row { stroke-dasharray: 32; stroke-dashoffset: 0; }
+.dharti-logo.is-playing .lg-tractor { animation: lg-drive 2.4s linear both; }
+.dharti-logo.is-playing .lg-row1 { animation: lg-plough 2.4s linear both; }
+.dharti-logo.is-playing .lg-row2 { animation: lg-plough 2.4s linear both; }
+.dharti-logo.is-playing .lg-seed { animation: lg-seed 2.4s ease both; }
+.dharti-logo.is-playing .lg-stem { animation: lg-stem 2.4s cubic-bezier(.2,.7,.2,1) both; }
+.dharti-logo.is-playing .lg-leaf-l { animation: lg-leaf-l 2.4s cubic-bezier(.3,1.4,.5,1) both; }
+.dharti-logo.is-playing .lg-leaf-r { animation: lg-leaf-r 2.4s cubic-bezier(.3,1.4,.5,1) both; }
+/* Tractor rolls in from the left with a small bounce, crosses the field and drives out on the right */
+@keyframes lg-drive {
+  0% { opacity: 1; transform: translate(-15px, 0) }
+  8% { transform: translate(-9px, -.4px) } 16% { transform: translate(-3px, 0) } 24% { transform: translate(3px, -.4px) }
+  32% { transform: translate(9px, 0) } 40% { transform: translate(15px, -.4px) } 47% { opacity: 1; transform: translate(42px, 0) }
+  48%, 100% { opacity: 0; transform: translate(42px, 0) }
 }
+/* Rows appear behind the tractor as it ploughs */
+@keyframes lg-plough { 0%, 4% { stroke-dashoffset: 32 } 44%, 100% { stroke-dashoffset: 0 } }
+@keyframes lg-seed { 0%, 46% { opacity: 0; transform: translateY(-10px) scale(.8) } 54% { opacity: 1; transform: none } 62% { opacity: 1; transform: scale(1.15, .85) } 68%, 100% { opacity: 0; transform: scale(.4) } }
+@keyframes lg-stem { 0%, 60% { transform: scaleY(0) } 78%, 100% { transform: scaleY(1) } }
+@keyframes lg-leaf-l { 0%, 72% { transform: scale(0) rotate(25deg) } 88%, 100% { transform: none } }
+@keyframes lg-leaf-r { 0%, 78% { transform: scale(0) rotate(-25deg) } 96%, 100% { transform: none } }
+
+/* The name writes itself left to right once the sprout is up: Dharti, then धरती */
+.dharti-logo.is-playing .lg-word { animation: lg-write 3.2s cubic-bezier(.4,0,.2,1) both; }
+@keyframes lg-write { 0%, 62% { clip-path: inset(0 100% 0 0); opacity: .2 } 65% { opacity: 1 } 100% { clip-path: inset(0 0 0 0) } }
+@media (prefers-reduced-motion: reduce) { .dharti-logo svg *, .lg-word { animation: none !important } }

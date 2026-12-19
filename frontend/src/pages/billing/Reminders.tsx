@@ -1,3 +1,4 @@
+import type { Id } from '@/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { formatDistanceToNowStrict } from 'date-fns'
@@ -19,9 +20,9 @@ export function Reminders() {
   const { t } = useT()
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['khata'], queryFn: api.khata.list })
-  const [picked, setPicked] = useState<Set<number> | null>(null)
+  const [picked, setPicked] = useState<Set<Id> | null>(null)
   const send = useMutation({
-    mutationFn: (ids: number[]) => api.khata.remind(ids),
+    mutationFn: (ids: Id[]) => api.khata.remind(ids),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['khata'] }); setPicked(new Set()); toast.success(t('rem.sent', { sent: String(r.sent), skipped: String(r.skipped) })) },
   })
   return (
@@ -32,7 +33,7 @@ export function Reminders() {
           const owing = rows.filter((r) => r.balance > 0)
           // default: everyone who owes and wasn't reminded in the last 3 days
           const sel = picked ?? new Set(owing.filter((r) => !recent(r.lastReminderAt)).map((r) => r.id))
-          const toggle = (id: number) => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n) }
+          const toggle = (id: Id) => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n) }
           const sample = owing[0]
           return (
             <div className="grid items-start gap-5 lg:grid-cols-[1fr_380px]">

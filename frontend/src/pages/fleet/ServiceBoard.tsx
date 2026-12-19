@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useT } from '@/i18n/I18nProvider'
 import { cn } from '@/lib/utils'
-import type { BreakdownReport, Part } from '@/types'
+import type { Id, BreakdownReport, Part } from '@/types'
 import { hoursToService, SERVICE_SOON } from './fleetUtil'
 
 export function ServiceBoard({ historyOnly = false }: { historyOnly?: boolean }) {
@@ -21,7 +21,7 @@ export function ServiceBoard({ historyOnly = false }: { historyOnly?: boolean })
   const bds = useQuery({ queryKey: ['breakdowns'], queryFn: api.fleet.breakdowns })
   const parts = useQuery({ queryKey: ['parts'], queryFn: api.parts.list })
   const set = useMutation({
-    mutationFn: ({ id, s }: { id: number; s: BreakdownReport['status'] }) => api.fleet.setBreakdown(id, s),
+    mutationFn: ({ id, s }: { id: Id; s: BreakdownReport['status'] }) => api.fleet.setBreakdown(id, s),
     onSuccess: (b) => { ['breakdowns', 'machines', 'parts'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); if (b.status === 'FIXED') toast.success(t('mech.fixedToast', { name: b.machineName ?? '' })) },
     onError: (e) => toast.error(toApiError(e).error),
   })

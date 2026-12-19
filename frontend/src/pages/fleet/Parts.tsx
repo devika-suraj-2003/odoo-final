@@ -1,3 +1,4 @@
+import type { Id } from '@/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { MessageCircle, Minus, Plus } from 'lucide-react'
@@ -17,7 +18,7 @@ export function Parts() {
   const { t } = useT()
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['parts'], queryFn: api.parts.list })
-  const adjust = useMutation({ mutationFn: ({ id, d }: { id: number; d: number }) => api.parts.adjust(id, d), onSuccess: () => qc.invalidateQueries({ queryKey: ['parts'] }), onError: (e) => toast.error(toApiError(e).error) })
+  const adjust = useMutation({ mutationFn: ({ id, d }: { id: Id; d: number }) => api.parts.adjust(id, d), onSuccess: () => qc.invalidateQueries({ queryKey: ['parts'] }), onError: (e) => toast.error(toApiError(e).error) })
   return (
     <div>
       <PageHeader title={t('nav.parts')} description={t('parts.hint')} />

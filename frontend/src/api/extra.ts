@@ -1,6 +1,6 @@
 // Owner and admin screens: rain, dashboard, finance, payroll, messages, settings, passbook.
 import { addDays, format } from 'date-fns'
-import type { Booking, Machine, MachineType, Paged } from '@/types'
+import type { Id, Booking, Machine, MachineType, Paged } from '@/types'
 import { STANDARD_RATES } from '@/types'
 import { bookingMessage, RAIN_THRESHOLD_MM, TOOL_DEPOSIT, workHours } from '@/lib/booking'
 import { get, post, USE_MOCK, wait } from './api'
@@ -8,12 +8,12 @@ import * as mock from './mock/data'
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
 
-export interface RainLog { id: number; districtId: number; mm: number; at: string; by: string }
-export interface SentMessage { id: number; at: string; farmerName: string; phone: string; event: string; channel: 'SMS' | 'WHATSAPP'; status: 'SENT' | 'QUEUED' | 'FAILED'; text: string }
-export interface Loan { id: number; machine: string; lender: string; principal: number; emi: number; months: number; paidMonths: number; nextDue: string }
-export interface Subsidy { id: number; scheme: string; machine: string; amount: number; status: 'APPLIED' | 'VERIFIED' | 'SANCTIONED' | 'RECEIVED'; updatedAt: string }
-export interface PayRow { operatorId: number; name: string; hours: number; stuckMinutes: number; rate: number; amount: number; paid: boolean }
-export interface Settings { season: 'KHARIF' | 'RABI'; rates: Record<'KHARIF' | 'RABI', Record<MachineType, number>>; toolRate: number; deposit: number; rainThreshold: number; bigha: { districtId: number; name: string; acresPerBigha: number }[]; smsPhone: string }
+export interface RainLog { id: Id; districtId: Id; mm: number; at: string; by: string }
+export interface SentMessage { id: Id; at: string; farmerName: string; phone: string; event: string; channel: 'SMS' | 'WHATSAPP'; status: 'SENT' | 'QUEUED' | 'FAILED'; text: string }
+export interface Loan { id: Id; machine: string; lender: string; principal: number; emi: number; months: number; paidMonths: number; nextDue: string }
+export interface Subsidy { id: Id; scheme: string; machine: string; amount: number; status: 'APPLIED' | 'VERIFIED' | 'SANCTIONED' | 'RECEIVED'; updatedAt: string }
+export interface PayRow { operatorId: Id; name: string; hours: number; stuckMinutes: number; rate: number; amount: number; paid: boolean }
+export interface Settings { season: 'KHARIF' | 'RABI'; rates: Record<'KHARIF' | 'RABI', Record<MachineType, number>>; toolRate: number; deposit: number; rainThreshold: number; bigha: { districtId: Id; name: string; acresPerBigha: number }[]; smsPhone: string }
 
 const rainLog: RainLog[] = [
   { id: 1, districtId: 1, mm: 22, at: daysAgo(6), by: 'Athul V' },
@@ -39,7 +39,7 @@ const subsidies: Subsidy[] = [
   { id: 2, scheme: 'MP e-Krishi Yantra Anudan', machine: 'Seed Drill 4, 5', amount: 90000, status: 'VERIFIED', updatedAt: daysAgo(4) },
   { id: 3, scheme: 'CRM (crop residue) scheme', machine: 'Happy seeder (planned)', amount: 120000, status: 'APPLIED', updatedAt: daysAgo(1) },
 ]
-const paid = new Set<number>()
+const paid = new Set<Id>()
 const settings: Settings = {
   season: 'KHARIF',
   rates: {
@@ -113,12 +113,12 @@ export const extra = {
   },
   rain: {
     log: (): Promise<RainLog[]> => (USE_MOCK ? wait([...rainLog].sort((a, b) => b.at.localeCompare(a.at))) : get('/rain/log')),
-    waiting: (): Promise<{ districtId: number; count: number }[]> => {
+    waiting: (): Promise<{ districtId: Id; count: number }[]> => {
       if (!USE_MOCK) return get('/rain/waiting')
       return wait(mock.districts.map((d) => ({ districtId: d.id, count: mock.bookings.filter((b) => b.status === 'WAITING_RAIN' && villageDistrict(b.villageName) === d.id).length })))
     },
     /** Adds rain. If the district crosses the threshold, its waiting bookings are confirmed and farmers get an SMS. */
-    record: (districtId: number, mm: number): Promise<{ total: number; crossed: boolean; confirmed: number[] }> => {
+    record: (districtId: Id, mm: number): Promise<{ total: number; crossed: boolean; confirmed: number[] }> => {
       if (!USE_MOCK) return post('/rain', { districtId, mm })
       const r = mock.rain.find((x) => x.districtId === districtId)!
       const before = r.mm
@@ -135,7 +135,7 @@ export const extra = {
           start = new Date(new Date(b.end).getTime() + 30 * 60_000)
           confirmed.push(b.token)
           const f = mock.farmers.find((x) => x.id === b.farmerId)!
-          messages.unshift({ id: Date.now() + b.id, at: new Date().toISOString(), farmerName: f.name, phone: f.phone, event: 'RAIN_CONFIRMED', channel: 'SMS', status: 'SENT', text: bookingMessage({ lang: f.language, name: f.name, type: b.machineType, village: b.villageName, token: b.token, start: b.start }) })
+          messages.unshift({ id: Date.now() + Number(b.id), at: new Date().toISOString(), farmerName: f.name, phone: f.phone, event: 'RAIN_CONFIRMED', channel: 'SMS', status: 'SENT', text: bookingMessage({ lang: f.language, name: f.name, type: b.machineType, village: b.villageName, token: b.token, start: b.start }) })
         }
       }
       return wait({ total: r.mm, crossed, confirmed }, 400)
@@ -171,7 +171,7 @@ export const extra = {
   finance: {
     loans: (): Promise<Loan[]> => (USE_MOCK ? wait(loans) : get('/finance/loans')),
     subsidies: (): Promise<Subsidy[]> => (USE_MOCK ? wait(subsidies) : get('/finance/subsidies')),
-    payEmi: (id: number): Promise<Loan> => {
+    payEmi: (id: Id): Promise<Loan> => {
       if (!USE_MOCK) return post(`/finance/loans/${id}/pay`)
       const l = loans.find((x) => x.id === id)!
       l.paidMonths = Math.min(l.months, l.paidMonths + 1)
@@ -186,12 +186,12 @@ export const extra = {
       const hours = [50, 46.5, 52, 44, 39.5]
       return wait(mock.operators.map((o, i) => ({ operatorId: o.id, name: o.name, hours: hours[i], stuckMinutes: [45, 0, 120, 30, 0][i], rate: 120, amount: Math.round(hours[i] * 120), paid: paid.has(o.id) })))
     },
-    pay: (operatorId: number): Promise<void> => { if (!USE_MOCK) return post(`/payroll/${operatorId}/pay`); paid.add(operatorId); return wait(undefined) },
+    pay: (operatorId: Id): Promise<void> => { if (!USE_MOCK) return post(`/payroll/${operatorId}/pay`); paid.add(operatorId); return wait(undefined) },
   },
 
   messages: {
     list: (): Promise<SentMessage[]> => (USE_MOCK ? wait(messages) : get('/messages')),
-    resend: (id: number): Promise<SentMessage> => {
+    resend: (id: Id): Promise<SentMessage> => {
       if (!USE_MOCK) return post(`/messages/${id}/resend`)
       const m = messages.find((x) => x.id === id)!
       m.status = 'SENT'
@@ -211,7 +211,7 @@ export const extra = {
 
   optimise: {
     /** Re-orders one machine's jobs for the day to cut driving; keeps the same time slots. */
-    apply: (orderedIds: number[]): Promise<void> => {
+    apply: (orderedIds: Id[]): Promise<void> => {
       if (!USE_MOCK) return post('/schedule/reorder', { orderedIds })
       const jobs = orderedIds.map((id) => mock.bookings.find((b) => b.id === id)!)
       const slots = [...jobs].sort((a, b) => a.start!.localeCompare(b.start!)).map((b) => b.start!)

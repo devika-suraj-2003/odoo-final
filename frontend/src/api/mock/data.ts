@@ -1,5 +1,5 @@
 // Mock data for hours 0-3 only. Replaced by Devika's seed data through the real API.
-import type { BreakdownReport, DieselFill, ServiceRecord, SmallTool, ToolRental, LedgerEntry, Part, Booking, District, Farmer, FarmerGroup, Field, Machine, Request, User, Village, Alert, RainTotal } from '@/types'
+import type { Id, BreakdownReport, DieselFill, ServiceRecord, SmallTool, ToolRental, LedgerEntry, Part, Booking, District, Farmer, FarmerGroup, Field, Machine, Request, User, Village, Alert, RainTotal } from '@/types'
 
 export const users: User[] = [
   { id: 1, name: 'Devika Suraj', phone: '9000000001', role: 'OWNER' },
@@ -108,7 +108,7 @@ export const fields: Field[] = [
 ]
 
 /** Operators who drive the machines (Gautham is the demo login). */
-export const operators: { id: number; name: string; phone: string }[] = [
+export const operators: { id: Id; name: string; phone: string }[] = [
   { id: 3, name: 'Gautham Krishna', phone: '9000000003' },
   { id: 5, name: 'Raju Verma', phone: '9000000005' },
   { id: 6, name: 'Sanjay Malviya', phone: '9000000006' },
@@ -136,13 +136,13 @@ export const ledger: LedgerEntry[] = farmers.flatMap((f) => {
   if (f.id === 3) return [e(20, 'CHARGE', 'Rotavator, 2 hours', 2000, { bookingToken: 72 }), e(18, 'PAYMENT', 'Paid', -2000, { method: 'CASH' }), e(9, 'CHARGE', 'Sprayer, 7 days x ₹300', 2100), e(2, 'LATE_FEE', 'Sprayer returned 2 days late', 600)]
   const first = Math.round((B * 0.6) / 100) * 100
   return [
-    e(41, 'CHARGE', 'Seed drill, soybean sowing', first, { bookingToken: 40 + f.id }),
-    e(16, 'CHARGE', 'Rotavator, field prep', B - first + 2000, { bookingToken: 80 + f.id }),
+    e(41, 'CHARGE', 'Seed drill, soybean sowing', first, { bookingToken: 40 + Number(f.id) }),
+    e(16, 'CHARGE', 'Rotavator, field prep', B - first + 2000, { bookingToken: 80 + Number(f.id) }),
     e(11, 'PAYMENT', 'Part payment', -2000, { method: 'CASH' }),
   ]
 })
 
-export const reminders: Record<number, string> = { 2: daysAgo(1) }
+export const reminders: Record<Id, string> = { 2: daysAgo(1) }
 export const UPI_ID = 'dharti.agri@upi'
 
 export const tools: SmallTool[] = [
@@ -166,7 +166,7 @@ export const breakdowns: BreakdownReport[] = [
   { id: 1, machineId: 14, partId: 3, note: 'Belt snapped while harvesting in Sonkatch', reportedBy: 'Raju Verma', at: new Date(Date.now() - 40 * 60_000).toISOString(), status: 'OPEN', affectedTokens: [91, 92, 93] },
   { id: 2, machineId: 6, partId: 2, note: 'Hydraulic hose leaking', reportedBy: 'Arjun Bhil', at: daysAgo(3), status: 'FIXED', fixedAt: daysAgo(3), affectedTokens: [] },
 ]
-const fill = (id: number, machineId: number, op: string, days: number, litres: number, hoursWorked: number, lph = 4.5): DieselFill => {
+const fill = (id: Id, machineId: Id, op: string, days: number, litres: number, hoursWorked: number, lph = 4.5): DieselFill => {
   const expectedLitres = Math.round(hoursWorked * lph)
   return { id, machineId, operatorName: op, at: daysAgo(days), litres, amount: litres * 94, hoursWorked, expectedLitres, flagged: litres > expectedLitres * 1.2 }
 }
@@ -185,7 +185,7 @@ export const services: ServiceRecord[] = [
   { id: 3, machineId: 3, at: daysAgo(25), atHours: 1260, note: 'Rotavator blades replaced (6)', by: 'Dhananjay Krishna' },
 ]
 /** Spares to have in store before kharif, per machine of that type. */
-export const preseasonNeed: { partId: number; perMachine: number }[] = [
+export const preseasonNeed: { partId: Id; perMachine: number }[] = [
   { partId: 1, perMachine: 6 },
   { partId: 2, perMachine: 1 },
   { partId: 3, perMachine: 2 },

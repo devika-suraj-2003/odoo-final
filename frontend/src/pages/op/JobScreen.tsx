@@ -15,15 +15,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useT } from '@/i18n/I18nProvider'
 import { formatRupees } from '@/lib/units'
-import { cn } from '@/lib/utils'
-import type { Booking } from '@/types'
+import { cn, toId } from '@/lib/utils'
+import type { Id, Booking } from '@/types'
 import { useOutbox } from '@/lib/outbox'
 
 const STUCK_REASONS = ['fieldWet', 'farmerAway', 'roadBlocked', 'waitingDiesel'] as const
 
 export function JobScreen() {
   const { t } = useT()
-  const id = Number(useParams().id)
+  const id = toId(useParams().id)!
   const q = useQuery({ queryKey: ['op-job', id], queryFn: () => api.op.job(id) })
   return (
     <div>
@@ -162,7 +162,7 @@ function Job({ job }: { job: Booking }) {
   )
 }
 
-function StuckDialog({ open, onOpenChange, jobId, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; jobId: number; onSaved: (b: Booking) => void }) {
+function StuckDialog({ open, onOpenChange, jobId, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; jobId: Id; onSaved: (b: Booking) => void }) {
   const { t } = useT()
   const [reason, setReason] = useState<(typeof STUCK_REASONS)[number] | ''>('')
   const [minutes, setMinutes] = useState(30)

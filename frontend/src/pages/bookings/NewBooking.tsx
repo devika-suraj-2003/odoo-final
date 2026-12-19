@@ -16,8 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useT } from '@/i18n/I18nProvider'
 import { NEEDS_TRACTOR, RAIN_THRESHOLD_MM, workHours } from '@/lib/booking'
 import { formatAcres, formatRupees, PHONE_REGEX } from '@/lib/units'
-import { cn } from '@/lib/utils'
-import { STANDARD_RATES, type Farmer, type Field, type MachineType } from '@/types'
+import { cn, toId } from '@/lib/utils'
+import { type Id, STANDARD_RATES, type Farmer, type Field, type MachineType } from '@/types'
 import { AddFarmerDialog } from '@/pages/farmers/AddFarmerDialog'
 import { BookingDoneDialog } from './BookingDoneDialog'
 import { VoiceBooking } from './VoiceBooking'
@@ -29,11 +29,11 @@ type Line = { farmer: Farmer; field: Field }
 export function NewBooking() {
   const { t } = useT()
   const [params] = useSearchParams()
-  const paramFarmer = Number(params.get('farmer')) || null
+  const paramFarmer = toId(params.get('farmer')) ?? null
   const [phone, setPhone] = useState(params.get('phone') ?? '')
   const [wholeGroup, setWholeGroup] = useState(false)
-  const [picked, setPicked] = useState<Set<number>>(new Set())
-  const [qtyEdit, setQtyEdit] = useState<Record<number, string>>({})
+  const [picked, setPicked] = useState<Set<Id>>(new Set())
+  const [qtyEdit, setQtyEdit] = useState<Record<Id, string>>({})
   const [type, setType] = useState<MachineType>('TRACTOR_ROTAVATOR')
   const [machineId, setMachineId] = useState('')
   const [tractorId, setTractorId] = useState('')
@@ -88,7 +88,7 @@ export function NewBooking() {
   const input: NewBookingInput = {
     lines: lines.map((l) => ({ farmerId: l.farmer.id, fieldId: l.field.id, qty: qtyFor(l) })),
     machineType: type, unit, rate,
-    machineId: Number(machineId) || null, tractorId: needsTractor ? Number(tractorId) || null : null, operatorId: Number(operatorId) || null,
+    machineId: toId(machineId) ?? null, tractorId: needsTractor ? toId(tractorId) ?? null : null, operatorId: toId(operatorId) ?? null,
     start: startIso, priceOverrideReason: override ? reason.trim() || null : null, groupId: wholeGroup ? group?.id : null,
   }
   const canCheck = when === 'time' && lines.length > 0 && !!input.machineId && !!startIso
@@ -96,7 +96,7 @@ export function NewBooking() {
   const clash: Clash | null = canCheck ? clashQ.data ?? null : null
 
   const districtOf = (l: Line) => districts.data?.find((d) => d.id === l.field.districtId)
-  const rainFor = (districtId?: number) => rain.data?.find((r) => r.districtId === districtId)
+  const rainFor = (districtId?: Id) => rain.data?.find((r) => r.districtId === districtId)
   const firstDistrict = lines[0] ? districtOf(lines[0]) : undefined
   const firstRain = rainFor(firstDistrict?.id)
 
@@ -147,7 +147,7 @@ export function NewBooking() {
     voicePending.current = false
   }, [farmer, allLines, ofType, tractors, needsTractor, machineId, tractorId, operatorId, operators.data])
 
-  const toggle = (id: number) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const toggle = (id: Id) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const reset = () => { setDone(null); setPicked(new Set()); setPhone(''); setQtyEdit({}); setWholeGroup(false); setMachineId(''); setTractorId(''); setOverride(false); setReason(''); setCustomRate('') }
 
   return (
@@ -155,7 +155,7 @@ export function NewBooking() {
       <PageHeader title={t('nav.newBooking')} description={t('nb.hint')} />
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
-          <VoiceBooking onApply={applyVoice} />
+          <VoiceBooking onApply={applyVoice} autoStart={params.get('voice') === '1'} />
 
           {/* 1. Farmer */}
           <Step n={1} title={t('nb.farmer')}>

@@ -3,6 +3,7 @@
 // here (in localStorage) with the time they really happened, and sent in order
 // as soon as the signal comes back.
 import { useSyncExternalStore } from 'react'
+import type { Id } from '@/types'
 import type { Booking } from '@/types'
 
 export type OutboxKind = 'start' | 'stuck' | 'finish' | 'diesel'
@@ -10,7 +11,7 @@ export type OutboxKind = 'start' | 'stuck' | 'finish' | 'diesel'
 export interface OutboxItem {
   id: string
   kind: OutboxKind
-  jobId?: number
+  jobId?: Id
   /** Short text for the list, e.g. "#106 job started". */
   label: string
   body: Record<string, unknown>
@@ -66,7 +67,7 @@ export function cacheJobs(jobs: Booking[]) {
   localStorage.setItem(JOBS_KEY, JSON.stringify([...byId.values()]))
 }
 
-export function updateCachedJob(id: number, patch: Partial<Booking>): Booking | undefined {
+export function updateCachedJob(id: Id, patch: Partial<Booking>): Booking | undefined {
   const jobs = cachedJobs()
   const job = jobs.find((j) => j.id === id)
   if (!job) return undefined

@@ -12,7 +12,7 @@ import { useAuth } from '@/auth/AuthContext'
 import { useT } from '@/i18n/I18nProvider'
 import { formatRupees } from '@/lib/units'
 
-const TYPE_COLOR = { TRACTOR_ROTAVATOR: '#16a34a', SEED_DRILL: '#65a30d', HARVESTER: '#d97706', STRAW_REAPER: '#ea580c' }
+const TYPE_COLOR = { TRACTOR_ROTAVATOR: '#2e6f40', SEED_DRILL: '#68ba7f', HARVESTER: '#c05800', STRAW_REAPER: '#713600' }
 const short = (n: number) => (n >= 100000 ? `₹${(n / 100000).toFixed(1)}L` : `₹${Math.round(n / 1000)}k`)
 
 export function Dashboard() {
@@ -49,12 +49,12 @@ export function Dashboard() {
                 <div className="h-64">
                   <ResponsiveContainer>
                     <AreaChart data={d.days} margin={{ left: -10, right: 8, top: 8 }}>
-                      <defs><linearGradient id="rev" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#16a34a" stopOpacity={0.3} /><stop offset="100%" stopColor="#16a34a" stopOpacity={0} /></linearGradient></defs>
+                      <defs><linearGradient id="rev" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2e6f40" stopOpacity={0.3} /><stop offset="100%" stopColor="#2e6f40" stopOpacity={0} /></linearGradient></defs>
                       <CartesianGrid vertical={false} stroke="#e5efe8" />
                       <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={12} interval={1} />
                       <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={short} />
                       <Tooltip formatter={(v) => formatRupees(Number(v))} />
-                      <Area type="monotone" dataKey="revenue" name={t('dash.revenueShort')} stroke="#16a34a" strokeWidth={2} fill="url(#rev)" />
+                      <Area type="monotone" dataKey="revenue" name={t('dash.revenueShort')} stroke="#2e6f40" strokeWidth={2} fill="url(#rev)" />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -84,7 +84,7 @@ export function Dashboard() {
                       <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} interval={0} />
                       <YAxis tickLine={false} axisLine={false} fontSize={12} unit="%" domain={[0, 100]} />
                       <Tooltip formatter={(v) => `${v}%`} />
-                      <Bar dataKey="pct" name={t('dash.busy')} radius={[4, 4, 0, 0]}>{d.machines.map((m) => <Cell key={m.name} fill={m.pct < 30 ? '#f87171' : m.pct < 60 ? '#fbbf24' : '#16a34a'} />)}</Bar>
+                      <Bar dataKey="pct" name={t('dash.busy')} radius={[4, 4, 0, 0]}>{d.machines.map((m) => <Cell key={m.name} fill={m.pct < 30 ? '#b42318' : m.pct < 60 ? '#c05800' : '#2e6f40'} />)}</Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
