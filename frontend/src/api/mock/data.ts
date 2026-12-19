@@ -1,5 +1,5 @@
 // Mock data for hours 0-3 only. Replaced by Devika's seed data through the real API.
-import type { Part, Booking, District, Farmer, FarmerGroup, Field, Machine, Request, User, Village, Alert, RainTotal } from '@/types'
+import type { SmallTool, ToolRental, LedgerEntry, Part, Booking, District, Farmer, FarmerGroup, Field, Machine, Request, User, Village, Alert, RainTotal } from '@/types'
 
 export const users: User[] = [
   { id: 1, name: 'Devika Suraj', phone: '9826000001', role: 'OWNER' },
@@ -121,3 +121,39 @@ export const parts: Part[] = [
   { id: 6, name: 'Seed drill tyne', forType: 'SEED_DRILL', qty: 8, minQty: 4 },
 ]
 
+
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
+let lid = 1
+/** Khata seeded so each farmer's lines add up to their balance above. */
+export const ledger: LedgerEntry[] = farmers.flatMap((f) => {
+  const B = f.balance ?? 0
+  const e = (days: number, kind: LedgerEntry['kind'], text: string, amount: number, extra: Partial<LedgerEntry> = {}): LedgerEntry => ({ id: lid++, farmerId: f.id, date: daysAgo(days), kind, text, amount, ...extra })
+  if (B === 0) return [e(14, 'JOB', 'Rotavator, 3 hours', 3000, { bookingToken: 61 }), e(12, 'PAYMENT', 'Paid', -3000, { method: 'UPI' })]
+  if (f.id === 3) return [e(20, 'JOB', 'Rotavator, 2 hours', 2000, { bookingToken: 72 }), e(18, 'PAYMENT', 'Paid', -2000, { method: 'CASH' }), e(9, 'TOOL_RENT', 'Sprayer, 7 days x ₹300', 2100), e(2, 'LATE_FEE', 'Sprayer returned 2 days late', 600)]
+  const first = Math.round((B * 0.6) / 100) * 100
+  return [
+    e(41, 'JOB', 'Seed drill, soybean sowing', first, { bookingToken: 40 + f.id }),
+    e(16, 'JOB', 'Rotavator, field prep', B - first + 2000, { bookingToken: 80 + f.id }),
+    e(11, 'PAYMENT', 'Part payment', -2000, { method: 'CASH' }),
+  ]
+})
+
+export const reminders: Record<number, string> = { 2: daysAgo(1) }
+export const UPI_ID = 'dharti.agri@upi'
+
+export const tools: SmallTool[] = [
+  { id: 1, name: 'Battery sprayer 1', status: 'RENTED' },
+  { id: 2, name: 'Battery sprayer 2', status: 'RENTED' },
+  { id: 3, name: 'Battery sprayer 3', status: 'IN_STORE' },
+  { id: 4, name: 'Hand weeder 1', status: 'RENTED' },
+  { id: 5, name: 'Hand weeder 2', status: 'IN_STORE' },
+  { id: 6, name: 'Seed treating drum', status: 'RENTED' },
+  { id: 7, name: 'Water pump 3HP', status: 'IN_STORE' },
+  { id: 8, name: 'Chaff cutter', status: 'REPAIR' },
+]
+export const rentals: ToolRental[] = [
+  { id: 1, toolId: 1, farmerId: 2, outAt: daysAgo(6), dueAt: daysAgo(2), deposit: 1000 },
+  { id: 2, toolId: 2, farmerId: 8, outAt: daysAgo(9), dueAt: daysAgo(4), deposit: 1000 },
+  { id: 3, toolId: 4, farmerId: 1, outAt: daysAgo(1), dueAt: daysAgo(-2), deposit: 1000 },
+  { id: 4, toolId: 6, farmerId: 6, outAt: daysAgo(2), dueAt: daysAgo(-1), deposit: 1000 },
+]

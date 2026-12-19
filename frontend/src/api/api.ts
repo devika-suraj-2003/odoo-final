@@ -1,9 +1,9 @@
 // Every screen talks to the backend through this file only.
 // VITE_USE_MOCK=true -> mock data; false -> Athul's API at VITE_API_URL.
 import axios, { AxiosError } from 'axios'
-import type { Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
+import type { ReturnResult, SmallTool, ToolRental, FarmerBill, KhataRow, LedgerEntry, PayMethod, Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
 import * as mock from './mock/data'
-import { bookingMessage, NEEDS_TRACTOR, TRAVEL_MINUTES, workHours } from '@/lib/booking'
+import { settleTool, TOOL_DEPOSIT, bookingMessage, NEEDS_TRACTOR, TRAVEL_MINUTES, workHours } from '@/lib/booking'
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api'
@@ -150,6 +150,31 @@ function checkClash(input: NewBooking): Clash | null {
   return { ...first, nextFree: tryInput.start! }
 }
 
+function khataRow(f: Farmer): KhataRow {
+  const lines = mock.ledger.filter((e) => e.farmerId === f.id)
+  const balance = lines.reduce((s, e) => s + e.amount, 0)
+  // oldest debit not yet covered by payments (first in, first out)
+  let paid = -lines.filter((e) => e.amount < 0).reduce((s, e) => s + e.amount, 0)
+  let oldest: string | null = null
+  for (const d of lines.filter((e) => e.amount > 0).sort((a, b) => a.date.localeCompare(b.date))) {
+    if (paid >= d.amount) { paid -= d.amount; continue }
+    oldest = d.date
+    break
+  }
+  return {
+    ...f, balance, villageName: mock.villages.find((v) => v.id === f.villageId)?.name,
+    oldestUnpaidDays: oldest && balance > 0 ? Math.floor((Date.now() - new Date(oldest).getTime()) / 86_400_000) : 0,
+    lastReminderAt: mock.reminders[f.id] ?? null,
+  }
+}
+
+function billFor(farmerId: number): FarmerBill {
+  const row = khataRow(mock.farmers.find((f) => f.id === farmerId)!)
+  let running = 0
+  const entries = mock.ledger.filter((e) => e.farmerId === farmerId).sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ ...e, running: (running += e.amount) }))
+  return { farmer: row, entries, balance: row.balance, billToken: `b${farmerId}`, upiId: mock.UPI_ID }
+}
+
 function joinJob(b: Booking): Booking {
   const farmer = mock.farmers.find((f) => f.id === b.farmerId)
   const field = mock.fields.find((f) => f.id === b.fieldId)
@@ -203,7 +228,7 @@ export const api = {
       if (!USE_MOCK) return get('/farmers', params)
       const items = search(mock.farmers, params.search)
         .filter((f) => !params.villageId || f.villageId === params.villageId)
-        .map((f) => ({ ...f, villageName: mock.villages.find((v) => v.id === f.villageId)?.name }))
+        .map((f) => ({ ...f, balance: khataRow(f).balance, villageName: mock.villages.find((v) => v.id === f.villageId)?.name }))
       return wait({ items, total: items.length })
     },
     get: (id: number): Promise<FarmerDetail> => {
@@ -212,6 +237,7 @@ export const api = {
       if (!f) return Promise.reject({ error: 'Farmer not found' })
       return wait({
         ...f,
+        balance: khataRow(f).balance,
         villageName: mock.villages.find((v) => v.id === f.villageId)?.name,
         fields: mock.fields.filter((x) => x.farmerId === id),
         bookings: mock.bookings.filter((b) => b.farmerId === id),
@@ -366,6 +392,7 @@ export const api = {
       if (input.confirmedBy === 'OTP' && input.otp !== '1234') return Promise.reject({ error: 'Wrong code. Ask the farmer to read it again.', details: { otp: 'wrong' } })
       const b = mock.bookings.find((x) => x.id === id)!
       Object.assign(b, { status: 'DONE', finishedAt: new Date().toISOString(), endPhoto: input.photo, actualQty: input.actualQty, confirmedBy: input.confirmedBy })
+      mock.ledger.push({ id: Date.now(), farmerId: b.farmerId, date: b.finishedAt!, kind: 'JOB', text: `${b.machineName}, ${input.actualQty} ${b.unit === 'HOUR' ? 'hours' : 'acres'}`, amount: Math.round(input.actualQty * b.rate), bookingToken: b.token, photos: [b.startPhoto, b.endPhoto].filter(Boolean) as string[] })
       return wait({ booking: joinJob(b), amount: Math.round(input.actualQty * b.rate) })
     },
     diesel: (input: { machineId: number; litres: number; amount: number; engineHours: number; photo: string }): Promise<{ expectedLitres: number; flagged: boolean }> => {
@@ -390,6 +417,76 @@ export const api = {
       const m = mock.machines.find((x) => x.id === input.machineId)
       if (m) m.status = 'BROKEN'
       return wait({ part, inStock: !!part && part.qty > 0, mechanicName: 'Dhananjay Krishna', affectedTokens: affected }, 500)
+    },
+  },
+
+  khata: {
+    list: (): Promise<KhataRow[]> => {
+      if (!USE_MOCK) return get('/khata')
+      return wait(mock.farmers.map(khataRow).sort((a, b) => b.balance - a.balance))
+    },
+    bill: (farmerId: number): Promise<FarmerBill> => (USE_MOCK ? wait(billFor(farmerId)) : get(`/khata/${farmerId}`)),
+    pay: (farmerId: number, input: { amount: number; method: PayMethod; note?: string }): Promise<LedgerEntry> => {
+      if (!USE_MOCK) return post(`/khata/${farmerId}/payments`, input)
+      const row = khataRow(mock.farmers.find((f) => f.id === farmerId)!)
+      if (input.amount > row.balance) return Promise.reject({ error: `More than the ₹${row.balance} owed`, details: { amount: 'too_much' } })
+      const entry: LedgerEntry = { id: Date.now(), farmerId, date: new Date().toISOString(), kind: 'PAYMENT', text: input.note || 'Paid', amount: -input.amount, method: input.method }
+      mock.ledger.push(entry)
+      return wait(entry)
+    },
+    /** Queues the reminder SMS. Backend skips anyone reminded in the last 3 days. */
+    remind: (farmerIds: number[]): Promise<{ sent: number; skipped: number }> => {
+      if (!USE_MOCK) return post('/khata/reminders', { farmerIds })
+      let sent = 0
+      let skipped = 0
+      for (const id of farmerIds) {
+        const last = mock.reminders[id]
+        if (last && Date.now() - new Date(last).getTime() < 3 * 86_400_000) skipped++
+        else { mock.reminders[id] = new Date().toISOString(); sent++ }
+      }
+      return wait({ sent, skipped })
+    },
+    /** Public bill for the farmer's link. No login. */
+    publicBill: (token: string): Promise<FarmerBill> => {
+      if (!USE_MOCK) return get(`/public/bill/${token}`)
+      const id = Number(token.replace('b', ''))
+      return mock.farmers.some((f) => f.id === id) ? wait(billFor(id)) : Promise.reject({ error: 'Bill not found' })
+    },
+  },
+
+  tools: {
+    list: (): Promise<{ tools: SmallTool[]; rentals: ToolRental[] }> => {
+      if (!USE_MOCK) return get('/tools')
+      const rentals = mock.rentals.filter((r) => !r.returnedAt).map((r) => {
+        const f = mock.farmers.find((x) => x.id === r.farmerId)
+        return { ...r, toolName: mock.tools.find((t) => t.id === r.toolId)?.name, farmerName: f?.name, farmerPhone: f?.phone }
+      })
+      return wait({ tools: mock.tools, rentals })
+    },
+    rent: (input: { toolId: number; farmerId: number; days: number }): Promise<ToolRental> => {
+      if (!USE_MOCK) return post('/tools/rentals', input)
+      const tool = mock.tools.find((t) => t.id === input.toolId)!
+      if (tool.status !== 'IN_STORE') return Promise.reject({ error: `${tool.name} is not in the store` })
+      tool.status = 'RENTED'
+      const now = new Date()
+      const r: ToolRental = { id: Date.now(), toolId: input.toolId, farmerId: input.farmerId, outAt: now.toISOString(), dueAt: new Date(now.getTime() + input.days * 86_400_000).toISOString(), deposit: TOOL_DEPOSIT }
+      mock.rentals.push(r)
+      return wait(r)
+    },
+    /** Rent and late fee go to the khata; damage comes out of the deposit, anything above it goes to the khata too. */
+    giveBack: (rentalId: number, input: { damage: number; damageNote?: string }): Promise<ReturnResult> => {
+      if (!USE_MOCK) return post(`/tools/rentals/${rentalId}/return`, input)
+      const r = mock.rentals.find((x) => x.id === rentalId)!
+      const now = new Date()
+      const s = settleTool(r.outAt, r.dueAt, now, input.damage)
+      Object.assign(r, { returnedAt: now.toISOString(), damage: s.damage, damageNote: input.damageNote })
+      const tool = mock.tools.find((t) => t.id === r.toolId)!
+      tool.status = s.damage > 0 ? 'REPAIR' : 'IN_STORE'
+      const add = (kind: LedgerEntry['kind'], text: string, amount: number) => amount > 0 && mock.ledger.push({ id: Date.now() + Math.random(), farmerId: r.farmerId, date: now.toISOString(), kind, text, amount })
+      add('TOOL_RENT', `${tool.name}, ${s.rentDays} days x ₹300`, s.rent)
+      add('LATE_FEE', `${tool.name} returned ${s.lateDays} days late`, s.lateFee)
+      add('DAMAGE', `${tool.name} damage above deposit`, s.extraDamage)
+      return wait(s)
     },
   },
 

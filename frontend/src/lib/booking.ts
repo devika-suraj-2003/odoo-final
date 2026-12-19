@@ -1,4 +1,4 @@
-import { format } from 'date-fns'
+import { differenceInCalendarDays, format } from 'date-fns'
 import type { MachineType, Unit } from '@/types'
 
 /** Seed drill and straw reaper are pulled by a tractor, so both must be free. */
@@ -33,3 +33,32 @@ export function bookingMessage(o: { lang: 'hi' | 'en'; name: string; type: Machi
 }
 
 export const whatsappLink = (phone: string, text: string) => `https://wa.me/91${phone}?text=${encodeURIComponent(text)}`
+
+/** Polite payment reminder. Never more than one every 3 days (backend enforces). */
+export function reminderMessage(o: { lang: 'hi' | 'en'; name: string; amount: string; link: string }) {
+  const first = o.name.split(' ')[0]
+  return o.lang === 'en'
+    ? `Ram Ram ${first} ji, ${o.amount} is pending with Dharti Agri Rentals. Please pay by UPI or cash when convenient. See your bill: ${o.link} Thank you.`
+    : `राम राम ${first} जी, धरती कृषि सेवा में आपका ${o.amount} बाकी है। सुविधा अनुसार UPI या नकद से चुका दें। बिल देखें: ${o.link} धन्यवाद।`
+}
+
+export const TOOL_RATE = 300
+export const TOOL_DEPOSIT = 1000
+
+/** Rent for days used, late days charged separately, damage taken from the deposit. */
+export function settleTool(outAt: string, dueAt: string, returnedAt: Date, damage: number) {
+  // calendar days, same as the "N days late" shown in the list
+  const rentDays = Math.max(1, differenceInCalendarDays(returnedAt, new Date(outAt)))
+  const bookedDays = Math.max(1, differenceInCalendarDays(new Date(dueAt), new Date(outAt)))
+  const lateDays = Math.max(0, rentDays - bookedDays)
+  const d = Math.max(0, damage)
+  return {
+    rentDays: rentDays - lateDays,
+    lateDays,
+    rent: (rentDays - lateDays) * TOOL_RATE,
+    lateFee: lateDays * TOOL_RATE,
+    damage: d,
+    refund: Math.max(0, TOOL_DEPOSIT - d),
+    extraDamage: Math.max(0, d - TOOL_DEPOSIT),
+  }
+}

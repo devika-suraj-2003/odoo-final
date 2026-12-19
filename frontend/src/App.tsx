@@ -18,6 +18,11 @@ import { JobScreen } from '@/pages/op/JobScreen'
 import { DieselFill } from '@/pages/op/DieselFill'
 import { MyPay } from '@/pages/op/MyPay'
 import { Breakdown } from '@/pages/op/Breakdown'
+import { Khata } from '@/pages/billing/Khata'
+import { FarmerBillPage } from '@/pages/billing/FarmerBillPage'
+import { Reminders } from '@/pages/billing/Reminders'
+import { PublicBill } from '@/pages/billing/PublicBill'
+import { Tools } from '@/pages/tools/Tools'
 import type { Role } from '@/types'
 
 const OM: Role[] = ['OWNER', 'MANAGER']
@@ -36,11 +41,11 @@ const desk: { path: string; titleKey?: string; title?: string; roles: Role[]; el
   { path: '/farmers/:id', roles: OM, element: <FarmerProfile /> },
   { path: '/groups', roles: OM, element: <Groups /> },
   { path: '/rain', titleKey: 'nav.rain', roles: OM },
-  { path: '/tools', titleKey: 'nav.tools', roles: OM },
-  { path: '/tools/overdue', title: 'Overdue tools', roles: OM },
-  { path: '/khata', titleKey: 'nav.billing', roles: OM },
-  { path: '/billing/:farmerId', title: 'Farmer bill', roles: OM },
-  { path: '/reminders', title: 'Payment reminders', roles: OM },
+  { path: '/tools', roles: OM, element: <Tools /> },
+  { path: '/tools/overdue', roles: OM, element: <Tools overdueOnly /> },
+  { path: '/khata', roles: OM, element: <Khata /> },
+  { path: '/billing/:farmerId', roles: OM, element: <FarmerBillPage /> },
+  { path: '/reminders', roles: OM, element: <Reminders /> },
   { path: '/messages', titleKey: 'nav.messages', roles: OM },
   { path: '/machines', titleKey: 'nav.machines', roles: OM },
   { path: '/machines/:id', title: 'Machine', roles: OM },
@@ -75,7 +80,7 @@ export default function App() {
 
       {/* Public pages, no login */}
       <Route path="/queue" element={<PublicQueue />} />
-      <Route path="/bill/:token" element={<Placeholder title="Your bill" />} />
+      <Route path="/bill/:token" element={<PublicBill />} />
       <Route path="/f/:token" element={<Placeholder title="Farmer passbook" />} />
 
       <Route element={<RequireRole roles={['OWNER', 'MANAGER', 'MECHANIC']}><AppShell /></RequireRole>}>

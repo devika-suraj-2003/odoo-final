@@ -192,3 +192,66 @@ export interface PayWeek {
   amount: number
   payDay: string
 }
+
+export type LedgerKind = 'JOB' | 'PAYMENT' | 'TOOL_RENT' | 'LATE_FEE' | 'DAMAGE'
+export type PayMethod = 'CASH' | 'UPI' | 'CHEQUE'
+
+/** One line of a farmer's khata. amount > 0 = farmer owes, amount < 0 = farmer paid. */
+export interface LedgerEntry {
+  id: number
+  farmerId: number
+  date: string
+  kind: LedgerKind
+  text: string
+  amount: number
+  bookingToken?: number
+  method?: PayMethod
+  /** proof photos for job lines */
+  photos?: string[]
+}
+
+export interface KhataRow extends Farmer {
+  balance: number
+  oldestUnpaidDays: number
+  lastReminderAt?: string | null
+}
+
+export interface FarmerBill {
+  farmer: Farmer & { villageName?: string }
+  entries: (LedgerEntry & { running: number })[]
+  balance: number
+  billToken: string
+  upiId: string
+}
+
+export interface SmallTool {
+  id: number
+  name: string
+  status: 'IN_STORE' | 'RENTED' | 'REPAIR'
+}
+
+export interface ToolRental {
+  id: number
+  toolId: number
+  farmerId: number
+  outAt: string
+  dueAt: string
+  returnedAt?: string | null
+  deposit: number
+  damage?: number
+  damageNote?: string
+  /** joined */
+  toolName?: string
+  farmerName?: string
+  farmerPhone?: string
+}
+
+export interface ReturnResult {
+  rentDays: number
+  lateDays: number
+  rent: number
+  lateFee: number
+  damage: number
+  refund: number
+  extraDamage: number
+}
