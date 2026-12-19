@@ -75,8 +75,8 @@ const INTENTS: Intent[] = [
     words: /sign ?up|register|new account|create account|naya khata|account bana|रजिस्टर|नया खाता|खाता बना|साइन अप|ਨਵਾਂ/i,
     emotion: 'happy',
     say: () => ({
-      en: 'On the home page tap New farmer. Fill your name, phone, village, land and crop, then type your password two times. If your crop is not in the list, pick Other and write its name.',
-      hi: 'होम पेज पर "नया किसान" दबाइए। नाम, फ़ोन, गाँव, ज़मीन और फसल भरिए, फिर पासवर्ड दो बार लिखिए। अगर आपकी फसल सूची में नहीं है, तो "अन्य" चुनकर उसका नाम लिख दीजिए।',
+      en: 'On the home page tap New farmer. Fill your name, phone, village, land and crop, type your password two times, and enter the 4-digit SMS code we send to check your phone. If your crop is not in the list, pick Other and write its name.',
+      hi: 'होम पेज पर "नया किसान" दबाइए। नाम, फ़ोन, गाँव, ज़मीन और फसल भरिए, फिर पासवर्ड दो बार लिखिए और फ़ोन पर आया 4 अंकों का SMS कोड डालिए। अगर आपकी फसल सूची में नहीं है, तो "अन्य" चुनकर उसका नाम लिख दीजिए।',
     }),
   },
   {

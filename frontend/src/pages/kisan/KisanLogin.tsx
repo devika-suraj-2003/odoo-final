@@ -33,9 +33,19 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
   const mismatch = su.confirm.length > 0 && su.confirm !== su.password
   const cropOk = su.crop !== 'OTHER' || su.cropName.trim().length >= 2
   const signupOk = su.name.trim().length >= 2 && phoneOk && su.villageId && Number(su.acres) > 0 && cropOk && su.password.length >= 6 && su.confirm === su.password
+  const [villageTry, setVillageTry] = useState(0)
+  const [villagesErr, setVillagesErr] = useState<string | null>(null)
   useEffect(() => {
-    if (mode === 'signup' && villages.length === 0) farmerApi.villages().then(setVillages).catch(() => setError(t('kisan.villagesFailed')))
-  }, [mode, villages.length, t])
+    if (mode !== 'signup' || villages.length > 0) return
+    setVillagesErr(null)
+    farmerApi.villages()
+      .then((v) => { setVillages(v); if (!v.length) setVillagesErr(t('kisan.noVillages')) })
+      .catch((err) => {
+        // The backend's own message (for example "The database is not running") says more than a generic line.
+        const data = (err as { response?: { data?: { error?: string } } })?.response?.data
+        setVillagesErr(typeof data === 'object' && data?.error && data.error !== 'Internal server error' ? data.error : t('kisan.villagesFailed'))
+      })
+  }, [mode, villages.length, villageTry, t])
 
   async function run<T>(action: () => Promise<T>, then: (r: T) => void) {
     setError(null)
@@ -181,6 +191,12 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
       )}
 
       {error && <p className="mt-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+      {mode === 'signup' && villagesErr && (
+        <div className="mt-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+          <p>{villagesErr}</p>
+          <button type="button" onClick={() => setVillageTry((n) => n + 1)} className="mt-2 font-semibold underline underline-offset-2">{t('common.retry')}</button>
+        </div>
+      )}
       <div className="mt-6 flex items-center justify-between text-sm text-muted-foreground">
         {showBack ? <Link to="/" className="hover:text-foreground">← {t('land.back')}</Link> : <span />}
         <Link to="/login" className="hover:text-foreground">{t('kisan.staffLink')}</Link>
