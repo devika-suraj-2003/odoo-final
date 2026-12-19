@@ -28,6 +28,13 @@ import { MachineDetail } from '@/pages/fleet/MachineDetail'
 import { ServiceBoard } from '@/pages/fleet/ServiceBoard'
 import { Parts, Preseason } from '@/pages/fleet/Parts'
 import { DieselLog } from '@/pages/fleet/DieselLog'
+import { Rain } from '@/pages/rain/Rain'
+import { Dashboard } from '@/pages/owner/Dashboard'
+import { Emi } from '@/pages/owner/Emi'
+import { Payroll } from '@/pages/owner/Payroll'
+import { Messages } from '@/pages/owner/Messages'
+import { SettingsPage } from '@/pages/owner/SettingsPage'
+import { Passbook } from '@/pages/public/Passbook'
 import type { Role } from '@/types'
 
 const OM: Role[] = ['OWNER', 'MANAGER']
@@ -35,7 +42,7 @@ const OWNER: Role[] = ['OWNER']
 
 // Each placeholder is replaced by its real page as the build goes on (see the frontend plan).
 const desk: { path: string; titleKey?: string; title?: string; roles: Role[]; element?: React.ReactNode }[] = [
-  { path: '/dashboard', titleKey: 'nav.dashboard', roles: OWNER },
+  { path: '/dashboard', roles: OWNER, element: <Dashboard /> },
   { path: '/today', roles: OM, element: <TodayBoard /> },
   { path: '/requests', roles: OM, element: <RequestsInbox /> },
   { path: '/bookings/new', roles: OM, element: <NewBooking /> },
@@ -45,19 +52,19 @@ const desk: { path: string; titleKey?: string; title?: string; roles: Role[]; el
   { path: '/farmers', roles: OM, element: <FarmersList /> },
   { path: '/farmers/:id', roles: OM, element: <FarmerProfile /> },
   { path: '/groups', roles: OM, element: <Groups /> },
-  { path: '/rain', titleKey: 'nav.rain', roles: OM },
+  { path: '/rain', roles: OM, element: <Rain /> },
   { path: '/tools', roles: OM, element: <Tools /> },
   { path: '/tools/overdue', roles: OM, element: <Tools overdueOnly /> },
   { path: '/khata', roles: OM, element: <Khata /> },
   { path: '/billing/:farmerId', roles: OM, element: <FarmerBillPage /> },
   { path: '/reminders', roles: OM, element: <Reminders /> },
-  { path: '/messages', titleKey: 'nav.messages', roles: OM },
+  { path: '/messages', roles: OM, element: <Messages /> },
   { path: '/machines', roles: [...OM, 'MECHANIC'], element: <Machines /> },
   { path: '/machines/:id', roles: [...OM, 'MECHANIC'], element: <MachineDetail /> },
   { path: '/diesel', roles: OM, element: <DieselLog /> },
-  { path: '/emi', titleKey: 'nav.emi', roles: OWNER },
-  { path: '/payroll', titleKey: 'nav.payroll', roles: OWNER },
-  { path: '/settings', titleKey: 'nav.settings', roles: OWNER },
+  { path: '/emi', roles: OWNER, element: <Emi /> },
+  { path: '/payroll', roles: OWNER, element: <Payroll /> },
+  { path: '/settings', roles: OWNER, element: <SettingsPage /> },
   { path: '/mechanic', roles: ['MECHANIC', 'OWNER', 'MANAGER'], element: <ServiceBoard /> },
   { path: '/mechanic/breakdowns', roles: ['MECHANIC', 'OWNER', 'MANAGER'], element: <ServiceBoard historyOnly /> },
   { path: '/parts', roles: ['OWNER', 'MANAGER', 'MECHANIC'], element: <Parts /> },
@@ -86,7 +93,7 @@ export default function App() {
       {/* Public pages, no login */}
       <Route path="/queue" element={<PublicQueue />} />
       <Route path="/bill/:token" element={<PublicBill />} />
-      <Route path="/f/:token" element={<Placeholder title="Farmer passbook" />} />
+      <Route path="/f/:token" element={<Passbook />} />
 
       <Route element={<RequireRole roles={['OWNER', 'MANAGER', 'MECHANIC']}><AppShell /></RequireRole>}>
         {desk.map((r) => (

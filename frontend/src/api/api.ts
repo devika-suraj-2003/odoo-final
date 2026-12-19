@@ -26,9 +26,9 @@ export function toApiError(err: unknown): ApiError & { status?: number } {
   return { error: String(err) }
 }
 
-const wait = <T,>(value: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(structuredClone(value)), ms))
-const get = <T,>(url: string, params?: object) => http.get<T>(url, { params }).then((r) => r.data)
-const post = <T,>(url: string, body?: unknown) => http.post<T>(url, body).then((r) => r.data)
+export const wait = <T,>(value: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(structuredClone(value)), ms))
+export const get = <T,>(url: string, params?: object) => http.get<T>(url, { params }).then((r) => r.data)
+export const post = <T,>(url: string, body?: unknown) => http.post<T>(url, body).then((r) => r.data)
 
 function search<T extends { name?: string; phone?: string }>(items: T[], q?: string) {
   if (!q) return items

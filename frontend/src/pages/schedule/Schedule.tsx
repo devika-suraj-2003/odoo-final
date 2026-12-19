@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useT } from '@/i18n/I18nProvider'
 import { TRAVEL_MINUTES } from '@/lib/booking'
 import { cn } from '@/lib/utils'
+import { OptimiseDay } from './OptimiseDay'
 import type { Booking, BookingStatus, MachineType } from '@/types'
 
 const FROM = 5
@@ -42,7 +43,7 @@ export function Schedule() {
 
   return (
     <div>
-      <PageHeader title={t('nav.schedule')} description={t('sch.hint')} actions={<Button asChild><Link to="/bookings/new"><Plus /> {t('nav.newBooking')}</Link></Button>} />
+      <PageHeader title={t('nav.schedule')} description={t('sch.hint')} actions={<><OptimiseDay jobs={dayJobs} /><Button asChild><Link to="/bookings/new"><Plus /> {t('nav.newBooking')}</Link></Button></>} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1 rounded-lg border bg-card p-1">
           <Button size="icon" variant="ghost" className="size-8" onClick={() => setDay((d) => addDays(d, -1))} aria-label={t('sch.prev')}><ChevronLeft /></Button>
