@@ -1,0 +1,105 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { HOME_BY_ROLE, useAuth } from '@/auth/AuthContext'
+import { RequireRole } from '@/auth/RequireRole'
+import { AppShell } from '@/layout/AppShell'
+import { PhoneShell } from '@/layout/PhoneShell'
+import { Login } from '@/pages/Login'
+import { Placeholder } from '@/pages/Placeholder'
+import { TodayBoard } from '@/pages/today/TodayBoard'
+import { FarmersList } from '@/pages/farmers/FarmersList'
+import { FarmerProfile } from '@/pages/farmers/FarmerProfile'
+import { Groups } from '@/pages/groups/Groups'
+import { RequestsInbox } from '@/pages/requests/RequestsInbox'
+import { NewBooking } from '@/pages/bookings/NewBooking'
+import { Schedule } from '@/pages/schedule/Schedule'
+import { PublicQueue, QueueManage } from '@/pages/queue/QueueBoard'
+import { MyJobs } from '@/pages/op/MyJobs'
+import { JobScreen } from '@/pages/op/JobScreen'
+import { DieselFill } from '@/pages/op/DieselFill'
+import { MyPay } from '@/pages/op/MyPay'
+import { Breakdown } from '@/pages/op/Breakdown'
+import { Khata } from '@/pages/billing/Khata'
+import { FarmerBillPage } from '@/pages/billing/FarmerBillPage'
+import { Reminders } from '@/pages/billing/Reminders'
+import { PublicBill } from '@/pages/billing/PublicBill'
+import { Tools } from '@/pages/tools/Tools'
+import type { Role } from '@/types'
+
+const OM: Role[] = ['OWNER', 'MANAGER']
+const OWNER: Role[] = ['OWNER']
+
+// Each placeholder is replaced by its real page as the build goes on (see the frontend plan).
+const desk: { path: string; titleKey?: string; title?: string; roles: Role[]; element?: React.ReactNode }[] = [
+  { path: '/dashboard', titleKey: 'nav.dashboard', roles: OWNER },
+  { path: '/today', roles: OM, element: <TodayBoard /> },
+  { path: '/requests', roles: OM, element: <RequestsInbox /> },
+  { path: '/bookings/new', roles: OM, element: <NewBooking /> },
+  { path: '/bookings/:id', title: 'Booking', roles: OM },
+  { path: '/schedule', roles: OM, element: <Schedule /> },
+  { path: '/queue/manage', roles: OM, element: <QueueManage /> },
+  { path: '/farmers', roles: OM, element: <FarmersList /> },
+  { path: '/farmers/:id', roles: OM, element: <FarmerProfile /> },
+  { path: '/groups', roles: OM, element: <Groups /> },
+  { path: '/rain', titleKey: 'nav.rain', roles: OM },
+  { path: '/tools', roles: OM, element: <Tools /> },
+  { path: '/tools/overdue', roles: OM, element: <Tools overdueOnly /> },
+  { path: '/khata', roles: OM, element: <Khata /> },
+  { path: '/billing/:farmerId', roles: OM, element: <FarmerBillPage /> },
+  { path: '/reminders', roles: OM, element: <Reminders /> },
+  { path: '/messages', titleKey: 'nav.messages', roles: OM },
+  { path: '/machines', titleKey: 'nav.machines', roles: OM },
+  { path: '/machines/:id', title: 'Machine', roles: OM },
+  { path: '/diesel', titleKey: 'nav.diesel', roles: OM },
+  { path: '/emi', titleKey: 'nav.emi', roles: OWNER },
+  { path: '/payroll', titleKey: 'nav.payroll', roles: OWNER },
+  { path: '/settings', titleKey: 'nav.settings', roles: OWNER },
+  { path: '/mechanic', titleKey: 'nav.serviceBoard', roles: ['MECHANIC'] },
+  { path: '/mechanic/breakdowns', titleKey: 'nav.breakdowns', roles: ['MECHANIC'] },
+  { path: '/parts', titleKey: 'nav.parts', roles: ['OWNER', 'MANAGER', 'MECHANIC'] },
+  { path: '/parts/preseason', titleKey: 'nav.preseason', roles: ['MECHANIC', 'OWNER', 'MANAGER'] },
+]
+
+const phone = [
+  { path: '/op/jobs', element: <MyJobs /> },
+  { path: '/op/jobs/:id', element: <JobScreen /> },
+  { path: '/op/diesel', element: <DieselFill /> },
+  { path: '/op/pay', element: <MyPay /> },
+  { path: '/op/breakdown', element: <Breakdown /> },
+]
+
+function Home() {
+  const { user, loading } = useAuth()
+  if (loading) return null
+  return <Navigate to={user ? HOME_BY_ROLE[user.role] : '/login'} replace />
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+
+      {/* Public pages, no login */}
+      <Route path="/queue" element={<PublicQueue />} />
+      <Route path="/bill/:token" element={<PublicBill />} />
+      <Route path="/f/:token" element={<Placeholder title="Farmer passbook" />} />
+
+      <Route element={<RequireRole roles={['OWNER', 'MANAGER', 'MECHANIC']}><AppShell /></RequireRole>}>
+        {desk.map((r) => (
+          <Route
+            key={r.path}
+            path={r.path}
+            element={<RequireRole roles={r.roles}>{r.element ?? <Placeholder titleKey={r.titleKey} title={r.title} />}</RequireRole>}
+          />
+        ))}
+      </Route>
+
+      <Route element={<RequireRole roles={['OPERATOR']}><PhoneShell /></RequireRole>}>
+        {phone.map((r) => (
+          <Route key={r.path} path={r.path} element={r.element} />
+        ))}
+      </Route>
+
+      <Route path="*" element={<Home />} />
+    </Routes>
+  )
+}
