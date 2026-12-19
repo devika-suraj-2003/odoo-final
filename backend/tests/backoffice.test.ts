@@ -125,7 +125,10 @@ it("every route needs a login, except the public ones, and no path is mounted tw
     const res = await request(app)[method](`/api${path.replace(/:\w+/g, "x")}`);
     if (res.status !== 401) open.push(entry);
   }
-  expect(open.sort()).toEqual(["get /public/bill/:token", "get /public/passbook/:token", "get /queue", "post /auth/login"]);
+  expect(open.sort()).toEqual([
+    "get /farmer/villages", "get /public/bill/:token", "get /public/passbook/:token", "get /queue", "post /auth/login",
+    "post /farmer/login", "post /farmer/login/otp", "post /farmer/otp", "post /farmer/register",
+  ]);
 });
 
 it("keeps money pages to the right roles", async () => {

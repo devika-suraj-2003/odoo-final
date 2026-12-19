@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BadgeIndianRupee, BookOpenText, CalendarCheck, KeyRound, Loader2, MessageSquareText, Sprout } from 'lucide-react'
 import { toApiError } from '@/api/api'
-import { farmerApi, saveFarmerSession, type FarmerField, type FarmerSession } from '@/api/farmerApi'
+import { farmerApi, saveFarmerSession, type FarmerCode, type FarmerField, type FarmerSession } from '@/api/farmerApi'
 import { LanguageMenu } from '@/components/LanguageMenu'
 import { Logo } from '@/components/Logo'
 import { FarmScene3D } from '@/components/FarmScene3D'
@@ -22,7 +22,7 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
-  const [otp, setOtp] = useState<{ sent: boolean; demoCode?: string } | null>(null)
+  const [otp, setOtp] = useState<FarmerCode | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const phoneOk = PHONE_REGEX.test(phone)
@@ -53,6 +53,26 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
     saveFarmerSession(s)
     navigate(s.hasPassword ? '/kisan' : '/kisan/password', { replace: true })
   }
+
+  const sendCode = () => run(() => farmerApi.requestOtp(phone), (r) => { setOtp(r); setCode('') })
+  /** Typing the SMS code: the same for login and sign-up */
+  const codeStep = otp && (
+    <>
+      <p className="text-sm text-muted-foreground">{t('kisan.otpSent', { phone })}</p>
+      {otp.demoCode && (
+        <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          {t('kisan.demoCode')} <span className="font-mono text-lg font-semibold tracking-[0.3em]">{otp.demoCode}</span>
+          {otp.textHi && <p className="mt-1 font-deva text-xs leading-relaxed">{otp.textHi}</p>}
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <Label htmlFor="k-code">{t('kisan.code')}</Label>
+        <Input id="k-code" inputMode="numeric" autoComplete="one-time-code" maxLength={4} className="h-12 text-center font-mono text-2xl tracking-[0.5em]"
+          value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+      </div>
+    </>
+  )
+  const resend = <button type="button" className="w-full text-sm text-primary underline-offset-4 hover:underline" disabled={busy} onClick={sendCode}>{t('kisan.resend')}</button>
 
   return (
     <div className="land-card w-full rounded-3xl border border-white/80 bg-white/80 p-6 shadow-[0_30px_80px_-20px_rgba(29,58,36,0.45)] backdrop-blur-xl sm:p-8" style={{ '--d': '220ms' } as React.CSSProperties}>
@@ -89,38 +109,29 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
 
           <TabsContent value="otp" className="mt-4 space-y-4">
             {!otp ? (
-              <Button className="h-12 w-full text-base" disabled={busy || !phoneOk} onClick={() => run(() => farmerApi.requestOtp(phone), setOtp)}>
+              <Button className="h-12 w-full text-base" disabled={busy || !phoneOk} onClick={sendCode}>
                 {busy && <Loader2 className="animate-spin" />} {t('kisan.sendOtp')}
               </Button>
             ) : (
               <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(() => farmerApi.loginWithOtp(phone, code), enter) }}>
-                <p className="text-sm text-muted-foreground">{t('kisan.otpSent', { phone })}</p>
-                {otp.demoCode && (
-                  <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                    {t('kisan.demoCode')} <span className="font-mono text-lg font-semibold tracking-[0.3em]">{otp.demoCode}</span>
-                  </div>
-                )}
-                <div className="space-y-1.5">
-                  <Label htmlFor="k-code">{t('kisan.code')}</Label>
-                  <Input id="k-code" inputMode="numeric" autoComplete="one-time-code" maxLength={4} className="h-12 text-center font-mono text-2xl tracking-[0.5em]"
-                    value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-                </div>
+                {codeStep}
                 <Button type="submit" className="h-12 w-full text-base" disabled={busy || code.length !== 4}>
                   {busy && <Loader2 className="animate-spin" />} {t('kisan.verify')}
                 </Button>
-                <button type="button" className="w-full text-sm text-primary underline-offset-4 hover:underline" disabled={busy}
-                  onClick={() => run(() => farmerApi.requestOtp(phone), (r) => { setOtp(r); setCode('') })}>{t('kisan.resend')}</button>
+                {resend}
               </form>
             )}
           </TabsContent>
         </Tabs>
           <button type="button" className="mt-5 w-full rounded-xl border border-green-200 bg-green-50 py-3 text-sm font-medium text-green-900 transition-colors hover:bg-green-100"
-            onClick={() => { setMode('signup'); setError(null) }}>{t('kisan.newFarmer')}</button>
+            onClick={() => { setMode('signup'); setError(null); setOtp(null); setCode('') }}>{t('kisan.newFarmer')}</button>
         </>
       ) : (
         <form className="mt-4 space-y-4" noValidate onSubmit={(e) => {
           e.preventDefault()
-          run(() => farmerApi.register({ name: su.name.trim(), phone, villageId: su.villageId, password: su.password, acres: Number(su.acres), crop: su.crop, cropName: su.crop === 'OTHER' ? su.cropName.trim() : undefined }), enter)
+          // The phone is checked first: send a code, then create the account with it
+          if (!otp) return void sendCode()
+          run(() => farmerApi.register({ name: su.name.trim(), phone, code, villageId: su.villageId, password: su.password, acres: Number(su.acres), crop: su.crop, cropName: su.crop === 'OTHER' ? su.cropName.trim() : undefined }), enter)
         }}>
           <div className="space-y-1.5">
             <Label htmlFor="s-name">{t('kisan.name')}</Label>
@@ -160,10 +171,12 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
             <PasswordInput id="s-confirm" autoComplete="new-password" className="h-12" aria-invalid={mismatch} value={su.confirm} onChange={(e) => setSu({ ...su, confirm: e.target.value })} />
             {mismatch && <p className="text-sm text-destructive">{t('kisan.mismatch')}</p>}
           </div>
-          <Button type="submit" className="h-12 w-full text-base" disabled={busy || !signupOk}>
-            {busy && <Loader2 className="animate-spin" />} {t('kisan.create')}
+          {codeStep}
+          <Button type="submit" className="h-12 w-full text-base" disabled={busy || !signupOk || (!!otp && code.length !== 4)}>
+            {busy && <Loader2 className="animate-spin" />} {otp ? t('kisan.create') : t('kisan.sendOtp')}
           </Button>
-          <button type="button" className="w-full text-sm text-primary underline-offset-4 hover:underline" onClick={() => { setMode('login'); setError(null) }}>{t('kisan.haveAccount')}</button>
+          {otp && resend}
+          <button type="button" className="w-full text-sm text-primary underline-offset-4 hover:underline" onClick={() => { setMode('login'); setError(null); setOtp(null); setCode('') }}>{t('kisan.haveAccount')}</button>
         </form>
       )}
 

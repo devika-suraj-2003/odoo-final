@@ -1,12 +1,12 @@
-// Farmer app login. A separate token from the staff one: it carries no role,
-// so staff routes refuse it, and staff tokens are refused here.
+// Farmer app login. A separate token from the staff one, with role FARMER:
+// staff routes answer it with 403, and staff tokens are refused here.
 import type { RequestHandler } from "express";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { HttpError } from "../lib/errors";
 
 const AUDIENCE = "dharti-farmer";
-const farmerClaims = z.object({ farmerId: z.string(), name: z.string() });
+const farmerClaims = z.object({ role: z.literal("FARMER"), farmerId: z.string(), name: z.string() });
 export type AuthFarmer = z.infer<typeof farmerClaims>;
 
 declare global {
@@ -24,8 +24,8 @@ function secret() {
   return value;
 }
 
-export function signFarmerToken({ farmerId, name }: AuthFarmer) {
-  return jwt.sign({ farmerId, name }, secret(), { algorithm: "HS256", audience: AUDIENCE, expiresIn: "30d" });
+export function signFarmerToken({ farmerId, name }: Omit<AuthFarmer, "role">) {
+  return jwt.sign({ role: "FARMER", farmerId, name }, secret(), { algorithm: "HS256", audience: AUDIENCE, expiresIn: "30d" });
 }
 
 export const requireFarmer: RequestHandler = (req, _res, next) => {

@@ -31,11 +31,17 @@ export const requireAuth: RequestHandler = (req, _res, next) => {
   if (scheme !== "Bearer" || !token) throw new HttpError(401, "Please log in");
 
   const key = secret();
+  let claims: string | jwt.JwtPayload;
   try {
-    req.user = authUser.parse(jwt.verify(token, key, { algorithms: ["HS256"] }));
+    claims = jwt.verify(token, key, { algorithms: ["HS256"] });
   } catch {
     throw new HttpError(401, "Session expired, please log in again");
   }
+  // A farmer is logged in, but only the /farmer routes are for them.
+  if (typeof claims === "object" && claims.role === "FARMER") throw new HttpError(403, "You are not allowed to do this");
+  const user = authUser.safeParse(claims);
+  if (!user.success) throw new HttpError(401, "Session expired, please log in again");
+  req.user = user.data;
   next();
 };
 

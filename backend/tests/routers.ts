@@ -3,6 +3,7 @@ export { authRouter } from "../src/routes/auth";
 export { bookingsRouter } from "../src/routes/bookings";
 export { dashboardRouter } from "../src/routes/dashboard";
 export { dieselRouter } from "../src/routes/diesel";
+export { farmerAppRouter } from "../src/routes/farmerApp";
 export { farmersRouter } from "../src/routes/farmers";
 export { financeRouter } from "../src/routes/finance";
 export { jobsRouter } from "../src/routes/jobs";
