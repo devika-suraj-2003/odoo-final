@@ -9,7 +9,7 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
-    // Sends /api calls to Athul's backend, so the browser never hits CORS
-    proxy: { '/api': 'http://localhost:4000' },
+    // Sends /api calls and proof photos to Athul's backend, so the browser never hits CORS
+    proxy: { '/api': 'http://localhost:4000', '/uploads': 'http://localhost:4000' },
   },
 })

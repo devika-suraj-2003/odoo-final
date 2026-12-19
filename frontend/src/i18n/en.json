@@ -827,6 +827,7 @@
   "kisan.pickFirst": "Choose a machine and a field to see the price and the first free time.",
   "kisan.myBookingsSub": "Every booking with its token and status. It refreshes by itself.",
   "kisan.token": "Token",
+  "kisan.inLine": "No. {n} in line",
   "kisan.when": "Date and time",
   "kisan.operatorCol": "Operator",
   "kisan.amount": "Amount",

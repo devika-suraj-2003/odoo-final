@@ -85,13 +85,14 @@ export function KisanShell() {
       <FarmScene3D className="fixed inset-0 z-0" />
       <div aria-hidden className="kisan-veil pointer-events-none fixed inset-0 z-0" />
       <header className="sticky top-0 z-30 border-b border-white/70 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-6 px-4 md:px-8">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-2 md:h-16 md:flex-nowrap md:px-8 md:py-0">
           <Logo subtitle={t('kisan.portal')} />
-          <nav className="flex flex-1 gap-1 overflow-x-auto">
+          {/* On phones the sections get their own row under the logo */}
+          <nav className="order-last flex basis-full gap-1 overflow-x-auto md:order-none md:flex-1 md:basis-0">
             {TABS.map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end}
-                className={({ isActive }) => cn('flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', isActive && 'bg-green-50 text-green-800 hover:bg-green-50 hover:text-green-800')}>
-                <Icon className="size-4" />
+                className={({ isActive }) => cn('flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium whitespace-nowrap md:px-3 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', isActive && 'bg-green-50 text-green-800 hover:bg-green-50 hover:text-green-800')}>
+                <Icon className="hidden size-4 sm:block" />
                 {t(label)}
               </NavLink>
             ))}
@@ -114,6 +115,12 @@ export function KisanShell() {
         </div>
       </header>
       <main ref={mainRef} className="relative z-10 mx-auto max-w-[1280px] px-4 py-8 md:px-8">
+        {me.error && (
+          <div role="alert" className="mb-6 rounded-lg border border-destructive/30 bg-white p-4 text-sm text-destructive">
+            <p>{toApiError(me.error).error}</p>
+            <button type="button" onClick={() => me.refetch()} className="mt-2 font-semibold underline underline-offset-2">{t('common.retry')}</button>
+          </div>
+        )}
         <div key={location.pathname} className="page-in"><Outlet /></div>
       </main>
     </div>
