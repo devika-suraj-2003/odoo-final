@@ -48,6 +48,8 @@ export function FarmerProfile() {
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" asChild><a href={`tel:+91${f.phone}`}><Phone /> {t('farmer.call')}</a></Button>
+                  <Button variant="outline" asChild><a href={`/f/f${f.id}`} target="_blank" rel="noreferrer">{t('farmer.passbook')}</a></Button>
+                  <Button variant="outline" asChild><Link to={`/billing/${f.id}`}>{t('farmer.bill')}</Link></Button>
                   <Button asChild><Link to={`/bookings/new?farmer=${f.id}`}><Plus /> {t('nav.newBooking')}</Link></Button>
                 </div>
               </div>

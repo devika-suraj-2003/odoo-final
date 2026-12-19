@@ -1,0 +1,213 @@
+// Owner and admin screens: rain, dashboard, finance, payroll, messages, settings, passbook.
+import { addDays, format } from 'date-fns'
+import type { MachineType } from '@/types'
+import { STANDARD_RATES } from '@/types'
+import { bookingMessage, RAIN_THRESHOLD_MM, TOOL_DEPOSIT } from '@/lib/booking'
+import { get, post, USE_MOCK, wait } from './api'
+import * as mock from './mock/data'
+
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
+
+export interface RainLog { id: number; districtId: number; mm: number; at: string; by: string }
+export interface SentMessage { id: number; at: string; farmerName: string; phone: string; event: string; channel: 'SMS' | 'WHATSAPP'; status: 'SENT' | 'QUEUED' | 'FAILED'; text: string }
+export interface Loan { id: number; machine: string; lender: string; principal: number; emi: number; months: number; paidMonths: number; nextDue: string }
+export interface Subsidy { id: number; scheme: string; machine: string; amount: number; status: 'APPLIED' | 'VERIFIED' | 'SANCTIONED' | 'RECEIVED'; updatedAt: string }
+export interface PayRow { operatorId: number; name: string; hours: number; stuckMinutes: number; rate: number; amount: number; paid: boolean }
+export interface Settings { season: 'KHARIF' | 'RABI'; rates: Record<'KHARIF' | 'RABI', Record<MachineType, number>>; toolRate: number; deposit: number; rainThreshold: number; bigha: { districtId: number; name: string; acresPerBigha: number }[]; smsPhone: string }
+
+const rainLog: RainLog[] = [
+  { id: 1, districtId: 1, mm: 22, at: daysAgo(6), by: 'Athul V' },
+  { id: 2, districtId: 2, mm: 35, at: daysAgo(5), by: 'Athul V' },
+  { id: 3, districtId: 1, mm: 42, at: daysAgo(2), by: 'Athul V' },
+  { id: 4, districtId: 2, mm: 46, at: daysAgo(1), by: 'Athul V' },
+]
+const messages: SentMessage[] = [
+  { id: 1, at: daysAgo(0.02), farmerName: 'Shivram Patel', phone: '9893011122', event: 'BOOKED', channel: 'SMS', status: 'SENT', text: 'राम राम Shivram जी, आपका ट्रैक्टर-रोटावेटर 19/12 को सुबह 6:00 बजे Sanwer पहुँचेगा। टोकन #101। - धरती कृषि सेवा' },
+  { id: 2, at: daysAgo(0.12), farmerName: '98930 11130', phone: '9893011130', event: 'MISSED_CALL', channel: 'SMS', status: 'SENT', text: 'राम राम, आपका कॉल मिला। टोकन #R1। हम 2 घंटे में वापस कॉल करेंगे। - धरती कृषि सेवा' },
+  { id: 3, at: daysAgo(1), farmerName: 'Kailash Mandloi', phone: '9893011123', event: 'REMINDER', channel: 'SMS', status: 'SENT', text: 'राम राम Kailash जी, धरती कृषि सेवा में आपका ₹10,800 बाकी है। सुविधा अनुसार UPI या नकद से चुका दें। धन्यवाद।' },
+  { id: 4, at: daysAgo(1.2), farmerName: 'Rukmani Devi', phone: '9893011127', event: 'WAITING_RAIN', channel: 'SMS', status: 'SENT', text: 'राम राम Rukmani जी, आपकी बुकिंग दर्ज है। 100 मिमी बारिश होते ही आपका सीड ड्रिल आएगा। टोकन #104। - धरती कृषि सेवा' },
+  { id: 5, at: daysAgo(2), farmerName: 'Lakhan Gurjar', phone: '9893011129', event: 'TOOL_LATE', channel: 'WHATSAPP', status: 'SENT', text: 'राम राम Lakhan जी, Battery sprayer 2 लौटाने की तारीख़ निकल गई। देरी पर ₹300 रोज़ लगता है।' },
+  { id: 6, at: daysAgo(2.1), farmerName: 'Geeta Bai Solanki', phone: '9893011124', event: 'BILL', channel: 'SMS', status: 'FAILED', text: 'राम राम Geeta जी, आपका बिल ₹2,000। बिल देखें: dharti.app/bill/b3' },
+]
+const loans: Loan[] = [
+  { id: 1, machine: 'Harvester 2', lender: 'SBI Agri Term Loan', principal: 2400000, emi: 52000, months: 60, paidMonths: 22, nextDue: addDays(new Date(), 6).toISOString() },
+  { id: 2, machine: 'Tractor 7 + 8', lender: 'Mahindra Finance', principal: 1300000, emi: 31500, months: 48, paidMonths: 9, nextDue: addDays(new Date(), 12).toISOString() },
+  { id: 3, machine: 'Seed drills (5)', lender: 'Cooperative Bank Indore', principal: 450000, emi: 11200, months: 48, paidMonths: 31, nextDue: addDays(new Date(), 2).toISOString() },
+]
+const subsidies: Subsidy[] = [
+  { id: 1, scheme: 'SMAM (Custom Hiring Centre)', machine: 'Straw Reaper 1, 2', amount: 400000, status: 'SANCTIONED', updatedAt: daysAgo(9) },
+  { id: 2, scheme: 'MP e-Krishi Yantra Anudan', machine: 'Seed Drill 4, 5', amount: 90000, status: 'VERIFIED', updatedAt: daysAgo(4) },
+  { id: 3, scheme: 'CRM (crop residue) scheme', machine: 'Happy seeder (planned)', amount: 120000, status: 'APPLIED', updatedAt: daysAgo(1) },
+]
+const paid = new Set<number>()
+const settings: Settings = {
+  season: 'KHARIF',
+  rates: {
+    KHARIF: { TRACTOR_ROTAVATOR: STANDARD_RATES.TRACTOR_ROTAVATOR.rate, SEED_DRILL: STANDARD_RATES.SEED_DRILL.rate, HARVESTER: STANDARD_RATES.HARVESTER.rate, STRAW_REAPER: STANDARD_RATES.STRAW_REAPER.rate },
+    RABI: { TRACTOR_ROTAVATOR: 1100, SEED_DRILL: 1000, HARVESTER: 2200, STRAW_REAPER: 1000 },
+  },
+  toolRate: 300, deposit: TOOL_DEPOSIT, rainThreshold: RAIN_THRESHOLD_MM,
+  bigha: mock.districts.map((d) => ({ districtId: d.id, name: d.name, acresPerBigha: d.bighaToAcre })),
+  smsPhone: '9826000002',
+}
+
+const villageDistrict = (villageName?: string) => mock.villages.find((v) => v.name === villageName)?.districtId
+
+export const extra = {
+  rain: {
+    log: (): Promise<RainLog[]> => (USE_MOCK ? wait([...rainLog].sort((a, b) => b.at.localeCompare(a.at))) : get('/rain/log')),
+    waiting: (): Promise<{ districtId: number; count: number }[]> => {
+      if (!USE_MOCK) return get('/rain/waiting')
+      return wait(mock.districts.map((d) => ({ districtId: d.id, count: mock.bookings.filter((b) => b.status === 'WAITING_RAIN' && villageDistrict(b.villageName) === d.id).length })))
+    },
+    /** Adds rain. If the district crosses the threshold, its waiting bookings are confirmed and farmers get an SMS. */
+    record: (districtId: number, mm: number): Promise<{ total: number; crossed: boolean; confirmed: number[] }> => {
+      if (!USE_MOCK) return post('/rain', { districtId, mm })
+      const r = mock.rain.find((x) => x.districtId === districtId)!
+      const before = r.mm
+      r.mm += mm
+      rainLog.push({ id: Date.now(), districtId, mm, at: new Date().toISOString(), by: 'Athul V' })
+      const crossed = before < settings.rainThreshold && r.mm >= settings.rainThreshold
+      const confirmed: number[] = []
+      if (r.mm >= settings.rainThreshold) {
+        let start = new Date(); start.setDate(start.getDate() + 1); start.setHours(6, 0, 0, 0)
+        for (const b of mock.bookings.filter((x) => x.status === 'WAITING_RAIN' && villageDistrict(x.villageName) === districtId)) {
+          b.status = 'CONFIRMED'
+          b.start = start.toISOString()
+          b.end = new Date(start.getTime() + b.estQty * 0.75 * 3600_000).toISOString()
+          start = new Date(new Date(b.end).getTime() + 30 * 60_000)
+          confirmed.push(b.token)
+          const f = mock.farmers.find((x) => x.id === b.farmerId)!
+          messages.unshift({ id: Date.now() + b.id, at: new Date().toISOString(), farmerName: f.name, phone: f.phone, event: 'RAIN_CONFIRMED', channel: 'SMS', status: 'SENT', text: bookingMessage({ lang: f.language, name: f.name, type: b.machineType, village: b.villageName, token: b.token, start: b.start }) })
+        }
+      }
+      return wait({ total: r.mm, crossed, confirmed }, 400)
+    },
+  },
+
+  dashboard: {
+    owner: () => {
+      if (!USE_MOCK) return get<OwnerDash>('/dashboard/owner')
+      const days = Array.from({ length: 14 }, (_, i) => {
+        const d = addDays(new Date(), i - 13)
+        const wave = Math.round(18000 + 9000 * Math.sin(i / 2) + i * 900)
+        return { day: format(d, 'd MMM'), revenue: wave, bookings: Math.round(wave / 1700) }
+      })
+      const byType: { type: MachineType; revenue: number }[] = [
+        { type: 'TRACTOR_ROTAVATOR', revenue: 214000 }, { type: 'SEED_DRILL', revenue: 128700 }, { type: 'HARVESTER', revenue: 96000 }, { type: 'STRAW_REAPER', revenue: 31500 },
+      ]
+      const utilisation = mock.machines.filter((m) => m.engineHours > 0 || m.type !== 'TRACTOR_ROTAVATOR').slice(0, 17).map((m, i) => ({ name: m.name.replace('Tractor ', 'T').replace('Seed Drill ', 'SD').replace('Harvester ', 'H').replace('Straw Reaper ', 'SR'), pct: m.status === 'BROKEN' ? 12 : [86, 78, 92, 81, 64, 70, 58, 49, 74, 69, 61, 55, 40, 12, 88, 35, 28][i] ?? 50 }))
+      const lostRequests = mock.requests.filter((r) => r.lostDemand).length
+      const lostDemand = { farmers: 14 + lostRequests, type: 'SEED_DRILL' as MachineType, acres: 58 + lostRequests * 4, amount: (58 + lostRequests * 4) * 900, paybackDays: 34 }
+      const ledgerOut = mock.farmers.reduce((s, f) => s + mock.ledger.filter((e) => e.farmerId === f.id).reduce((a, e) => a + e.amount, 0), 0)
+      return wait<OwnerDash>({
+        revenueMonth: days.reduce((s, d) => s + d.revenue, 0) + 140000,
+        outstanding: ledgerOut,
+        utilisation: Math.round(utilisation.reduce((s, u) => s + u.pct, 0) / utilisation.length),
+        emiThisMonth: loans.reduce((s, l) => s + l.emi, 0),
+        days, byType, machines: utilisation, lostDemand,
+        topDebtors: mock.farmers.map((f) => ({ name: f.name, amount: mock.ledger.filter((e) => e.farmerId === f.id).reduce((a, e) => a + e.amount, 0) })).filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount).slice(0, 4),
+      })
+    },
+  },
+
+  finance: {
+    loans: (): Promise<Loan[]> => (USE_MOCK ? wait(loans) : get('/finance/loans')),
+    subsidies: (): Promise<Subsidy[]> => (USE_MOCK ? wait(subsidies) : get('/finance/subsidies')),
+    payEmi: (id: number): Promise<Loan> => {
+      if (!USE_MOCK) return post(`/finance/loans/${id}/pay`)
+      const l = loans.find((x) => x.id === id)!
+      l.paidMonths = Math.min(l.months, l.paidMonths + 1)
+      l.nextDue = addDays(new Date(l.nextDue), 30).toISOString()
+      return wait(l)
+    },
+  },
+
+  payroll: {
+    week: (): Promise<PayRow[]> => {
+      if (!USE_MOCK) return get('/payroll/week')
+      const hours = [50, 46.5, 52, 44, 39.5]
+      return wait(mock.operators.map((o, i) => ({ operatorId: o.id, name: o.name, hours: hours[i], stuckMinutes: [45, 0, 120, 30, 0][i], rate: 120, amount: Math.round(hours[i] * 120), paid: paid.has(o.id) })))
+    },
+    pay: (operatorId: number): Promise<void> => { if (!USE_MOCK) return post(`/payroll/${operatorId}/pay`); paid.add(operatorId); return wait(undefined) },
+  },
+
+  messages: {
+    list: (): Promise<SentMessage[]> => (USE_MOCK ? wait(messages) : get('/messages')),
+    resend: (id: number): Promise<SentMessage> => {
+      if (!USE_MOCK) return post(`/messages/${id}/resend`)
+      const m = messages.find((x) => x.id === id)!
+      m.status = 'SENT'
+      return wait(m)
+    },
+  },
+
+  settings: {
+    get: (): Promise<Settings> => (USE_MOCK ? wait(settings) : get('/settings')),
+    save: (s: Settings): Promise<Settings> => {
+      if (!USE_MOCK) return post('/settings', s)
+      Object.assign(settings, structuredClone(s))
+      for (const b of s.bigha) { const d = mock.districts.find((x) => x.id === b.districtId); if (d) d.bighaToAcre = b.acresPerBigha }
+      return wait(settings)
+    },
+  },
+
+  optimise: {
+    /** Re-orders one machine's jobs for the day to cut driving; keeps the same time slots. */
+    apply: (orderedIds: number[]): Promise<void> => {
+      if (!USE_MOCK) return post('/schedule/reorder', { orderedIds })
+      const jobs = orderedIds.map((id) => mock.bookings.find((b) => b.id === id)!)
+      const slots = [...jobs].sort((a, b) => a.start!.localeCompare(b.start!)).map((b) => b.start!)
+      let prevEnd: number | null = null
+      jobs.forEach((b, i) => {
+        const len = new Date(b.end!).getTime() - new Date(b.start!).getTime()
+        const s = Math.max(new Date(slots[i]).getTime(), prevEnd ? prevEnd + 30 * 60_000 : 0)
+        b.start = new Date(s).toISOString()
+        b.end = new Date(s + len).toISOString()
+        prevEnd = s + len
+      })
+      return wait(undefined)
+    },
+  },
+
+  /** Farmer's own page from the SMS link. No login. */
+  passbook: (token: string) => {
+    if (!USE_MOCK) return get<Passbook>(`/public/passbook/${token}`)
+    const id = Number(token.replace('f', ''))
+    const f = mock.farmers.find((x) => x.id === id)
+    if (!f) return Promise.reject({ error: 'Passbook not found' })
+    const jobs = mock.bookings.filter((b) => b.farmerId === id)
+    const fields = mock.fields.filter((x) => x.farmerId === id)
+    const balance = mock.ledger.filter((e) => e.farmerId === id).reduce((a, e) => a + e.amount, 0)
+    // farmers who used the straw reaper (or demo farmer 5) get the no-stubble-burning certificate
+    const stubbleFree = jobs.some((j) => j.machineType === 'STRAW_REAPER' && j.status === 'DONE') || id === 5
+    return wait<Passbook>({
+      farmer: { ...f, villageName: mock.villages.find((v) => v.id === f.villageId)?.name },
+      acres: fields.reduce((s, x) => s + x.acres, 0),
+      jobs: jobs.map((j) => ({ token: j.token, type: j.machineType, status: j.status, start: j.start ?? null, amount: Math.round((j.actualQty ?? j.estQty) * j.rate) })),
+      balance, billToken: `b${id}`,
+      certificate: stubbleFree ? { number: `DHR-NS-2026-${String(id).padStart(4, '0')}`, acres: fields.reduce((s, x) => s + x.acres, 0) || 5, date: daysAgo(3) } : null,
+    })
+  },
+}
+
+export interface OwnerDash {
+  revenueMonth: number
+  outstanding: number
+  utilisation: number
+  emiThisMonth: number
+  days: { day: string; revenue: number; bookings: number }[]
+  byType: { type: MachineType; revenue: number }[]
+  machines: { name: string; pct: number }[]
+  lostDemand: { farmers: number; type: MachineType; acres: number; amount: number; paybackDays: number }
+  topDebtors: { name: string; amount: number }[]
+}
+
+export interface Passbook {
+  farmer: import('@/types').Farmer & { villageName?: string }
+  acres: number
+  jobs: { token: number; type: MachineType; status: import('@/types').BookingStatus; start: string | null; amount: number }[]
+  balance: number
+  billToken: string
+  certificate: { number: string; acres: number; date: string } | null
+}
