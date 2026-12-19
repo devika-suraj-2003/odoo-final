@@ -194,7 +194,7 @@
   .landing-veil { background: linear-gradient(180deg, rgb(250 248 238 / 0.85) 0%, rgb(250 248 238 / 0.55) 45%, rgb(250 248 238 / 0.2) 100%); }
 }
 .farm-scene canvas { animation: scene-in 1.4s cubic-bezier(.2,.7,.2,1) both; }
-@keyframes scene-in { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+@keyframes scene-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* Entrance on load: text rises in, the card swings up in 3D */
 .land-enter { animation: land-up .8s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0ms); }
@@ -206,10 +206,12 @@
 .rise-panel {
   --p: 0;
   position: relative;
-  border-radius: calc(56px - var(--p) * 28px);
+  /* Only the transform follows the scroll. A changing corner radius and a 100px shadow made the browser
+     repaint the whole panel on every scroll frame. */
+  border-radius: 36px;
   transform: perspective(1600px) translateY(calc((1 - var(--p)) * 160px)) rotateX(calc((1 - var(--p)) * 12deg)) scale(calc(0.9 + var(--p) * 0.1));
   transform-origin: 50% 0%;
-  box-shadow: 0 calc(20px + var(--p) * 40px) calc(40px + var(--p) * 60px) -30px rgb(19 38 26 / 0.6);
+  box-shadow: 0 50px 90px -30px rgb(19 38 26 / 0.55);
   will-change: transform;
 }
 .rise-glow {
@@ -231,9 +233,10 @@
   .rise-panel, .rise-item { --p: 1; --q: 1; transform: none; opacity: 1; }
 }
 /* Tilt-shift focus: the top and bottom of the farm blur like a real camera lens */
-.farm-tilt { backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
-.farm-tilt-top { mask-image: linear-gradient(180deg, #000 0%, transparent 32%); -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 32%); }
-.farm-tilt-bottom { mask-image: linear-gradient(0deg, #000 0%, transparent 30%); -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 30%); }
+/* Soft haze at the top and bottom edges. A painted gradient, not a live blur: blurring the moving 3D scene
+   on every frame is what made laptops with built-in graphics drop frames. */
+.farm-tilt-top { background: linear-gradient(180deg, rgb(214 228 236 / 0.55) 0%, rgb(214 228 236 / 0) 32%); }
+.farm-tilt-bottom { background: linear-gradient(0deg, rgb(226 222 200 / 0.5) 0%, rgb(226 222 200 / 0) 30%); }
 
 /* "Why Dharti" panel: once it is in view, each part pops in one after another in 3D */
 .pop {
@@ -241,7 +244,6 @@
   transition: opacity .6s ease, transform 1.1s cubic-bezier(.16, 1, .3, 1), filter .8s ease;
   transition-delay: calc(var(--i, 0) * 170ms + 150ms);
   filter: blur(6px);
-  will-change: transform, opacity;
 }
 .pop-left { transform: perspective(1000px) translate3d(-60px, 0, -80px) rotateY(28deg); transform-origin: 0 50%; }
 .pop-up { transform: perspective(1000px) translate3d(0, 50px, -100px) rotateX(-40deg); transform-origin: 50% 100%; }
@@ -257,10 +259,9 @@
     linear-gradient(180deg, rgb(250 248 238 / 0.35) 0%, rgb(250 248 238 / 0.5) 35%, rgb(250 248 238 / 0.62) 100%);
 }
 .kisan-app main [data-slot="card"] {
-  /* Mostly solid, so text reads clearly over the moving farm */
-  background-color: rgb(255 254 250 / 0.86);
-  backdrop-filter: blur(22px) saturate(1.3);
-  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  /* Mostly solid, so text reads clearly over the moving farm. No backdrop blur: at this opacity it barely
+     shows, and re-blurring the 3D scene behind every card on every frame is expensive. */
+  background-color: rgb(255 254 250 / 0.9);
   border-color: rgb(255 255 255 / 0.8);
   box-shadow: 0 18px 40px -24px rgb(29 58 36 / 0.45), 0 2px 6px -2px rgb(29 58 36 / 0.08);
   transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px));
@@ -340,7 +341,8 @@
 
 /* the floating button: a gentle bob with a nod now and then */
 .shashi-fab { animation: shashi-bob 4s ease-in-out infinite; }
-.shashi-fab::after { content: ''; position: absolute; inset: -3px; border-radius: 9999px; box-shadow: 0 0 0 0 rgb(31 107 61 / 0.45); animation: shashi-ring 4s ease-out infinite; pointer-events: none; }
+/* The ring grows with transform and opacity only, so the browser never repaints it */
+.shashi-fab::after { content: ''; position: absolute; inset: -3px; border-radius: 9999px; border: 3px solid rgb(31 107 61 / 0.45); opacity: 0; animation: shashi-ring 4s ease-out infinite; pointer-events: none; }
 @keyframes shashi-bob {
   0%, 100% { transform: translateY(0) rotate(0); }
   20% { transform: translateY(-5px) rotate(-4deg); }
@@ -350,7 +352,7 @@
   78% { transform: translateY(2px) rotate(0); }
   84% { transform: translateY(-2px) rotate(0); }
 }
-@keyframes shashi-ring { 0%, 60% { box-shadow: 0 0 0 0 rgb(31 107 61 / 0.45); } 100% { box-shadow: 0 0 0 14px rgb(31 107 61 / 0); } }
+@keyframes shashi-ring { 0%, 60% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
 .shashi-fab:hover { animation-play-state: paused; }
 .shashi-peek { animation: shashi-bubble 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; transform-origin: bottom right; }
 

@@ -60,13 +60,13 @@ export function Login() {
         <div className="logo-float">
           <Logo large subtitle={t('app.tagline')} />
         </div>
-        <LanguageMenu variant="outline" className="border-white/70 bg-white/70 backdrop-blur-md" />
+        <LanguageMenu variant="outline" className="border-white/70 bg-white/85" />
       </header>
 
       {/* Hero: headline on the left, sign-in card on the right */}
       <section className="relative z-10 mx-auto grid w-full max-w-[1240px] items-center gap-10 px-5 pt-4 pb-16 sm:px-8 lg:min-h-[calc(100dvh-84px)] lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:pb-24">
         <div className="max-w-xl">
-          <span className="land-enter inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/70 px-3 py-1.5 text-xs font-medium text-green-800 shadow-sm backdrop-blur-md" style={{ '--d': '80ms' } as React.CSSProperties}>
+          <span className="land-enter inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-medium text-green-800 shadow-sm" style={{ '--d': '80ms' } as React.CSSProperties}>
             <Sprout className="size-3.5" /> {t('land.eyebrow')}
           </span>
           <h1 className="land-enter mt-5 text-[40px] leading-[1.05] font-bold tracking-tight text-balance text-green-950 sm:text-[56px]" style={{ '--d': '160ms' } as React.CSSProperties}>
@@ -79,7 +79,7 @@ export function Login() {
               { icon: ShieldCheck, label: t('hero.pillClash') },
               { icon: Volume2, label: t('hero.pillHindi') },
             ].map(({ icon: Icon, label }) => (
-              <span key={label} className="inline-flex items-center gap-1.5 rounded-full bg-green-950/80 px-3 py-1.5 text-xs font-medium text-white shadow-sm backdrop-blur">
+              <span key={label} className="inline-flex items-center gap-1.5 rounded-full bg-green-950/85 px-3 py-1.5 text-xs font-medium text-white shadow-sm">
                 <Icon className="size-3.5 text-green-300" /> {label}
               </span>
             ))}
@@ -89,7 +89,7 @@ export function Login() {
             className="land-enter group mt-10 hidden items-center gap-2 text-sm font-medium text-green-900 lg:inline-flex"
             style={{ '--d': '400ms' } as React.CSSProperties}
           >
-            <span className="grid size-9 place-items-center rounded-full border border-green-900/20 bg-white/70 backdrop-blur transition-transform group-hover:-translate-x-0.5">
+            <span className="grid size-9 place-items-center rounded-full border border-green-900/20 bg-white/85 transition-transform group-hover:-translate-x-0.5">
               <ArrowLeft className="size-4" />
             </span>
             {t('land.back')}
@@ -97,7 +97,7 @@ export function Login() {
         </div>
 
         {/* Sign-in card */}
-        <div className="land-card w-full rounded-3xl border border-white/80 bg-white/80 p-6 shadow-[0_30px_80px_-20px_rgba(29,58,36,0.45)] backdrop-blur-xl sm:p-8" style={{ '--d': '220ms' } as React.CSSProperties}>
+        <div className="land-card w-full rounded-3xl border border-white/80 bg-[rgb(255_254_250/0.93)] p-6 shadow-[0_30px_80px_-20px_rgba(29,58,36,0.45)] sm:p-8" style={{ '--d': '220ms' } as React.CSSProperties}>
           <h2 className="text-2xl font-semibold tracking-tight">{t('login.welcome')}</h2>
           <p className="mt-1.5 text-sm text-muted-foreground">
             {t('login.subtitle')}

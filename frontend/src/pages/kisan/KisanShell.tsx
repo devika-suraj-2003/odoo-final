@@ -84,7 +84,7 @@ export function KisanShell() {
       {/* The same live 3D farm as the login, softened behind the app */}
       <FarmScene3D className="fixed inset-0 z-0" />
       <div aria-hidden className="kisan-veil pointer-events-none fixed inset-0 z-0" />
-      <header className="sticky top-0 z-30 border-b border-white/70 bg-white/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/70 bg-[rgb(255_254_250/0.94)] shadow-[0_1px_0_rgb(0_0_0/0.03)]">
         <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-6 px-4 md:px-8">
           <Logo subtitle={t('kisan.portal')} />
           <nav className="flex flex-1 gap-1 overflow-x-auto">
