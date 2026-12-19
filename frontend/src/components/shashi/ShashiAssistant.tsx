@@ -32,6 +32,7 @@ const GO_LABELS: Record<string, string> = {
   '/kisan': 'kisan.tabHome',
   '/kisan/book': 'kisan.bookTitle',
   '/kisan/bookings': 'kisan.myBookings',
+  '/kisan/profile': 'kisan.tabProfile',
   '/kisan/password': 'kisan.setPassword',
   '/dashboard': 'nav.dashboard',
   '/today': 'nav.today',

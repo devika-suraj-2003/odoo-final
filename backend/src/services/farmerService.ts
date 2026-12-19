@@ -12,7 +12,8 @@ type FarmerRow = Prisma.FarmerGetPayload<{ include: typeof farmerInclude }>;
 /** Adds villageName and the balance, with one ledger query for the whole list. */
 export async function toFarmers<T extends FarmerRow>(rows: T[]) {
   const balances = await ledgerService.balances(rows.map((f) => f.id));
-  return rows.map(({ village, ...farmer }) => ({
+  // The photo, address and Aadhaar digits belong to the farmer's own app: staff lists and public links never send them.
+  return rows.map(({ village, photo: _photo, address: _address, aadhaarLast4: _aadhaar, ...farmer }) => ({
     ...farmer,
     villageName: village.name,
     balance: balances.get(farmer.id) ?? 0,

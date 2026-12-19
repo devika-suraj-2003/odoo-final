@@ -91,7 +91,7 @@ function Job({ job }: { job: Booking }) {
 
   if (result !== null || job.status === 'DONE')
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 lg:max-w-3xl">
         <div className="rounded-xl bg-green-600 p-6 text-center text-white">
           <CheckCircle2 className="mx-auto size-12" />
           <div className="mt-2 text-xl font-semibold">{t('op.doneTitle')}</div>
@@ -104,8 +104,9 @@ function Job({ job }: { job: Booking }) {
     )
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-xl border bg-card p-4">
+    // Laptop: the job card stays on the left while the steps fill the right
+    <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="rounded-xl border bg-card p-4 lg:sticky lg:top-24 lg:p-6">
         <div className="flex items-center justify-between">
           <span className="font-mono text-lg font-semibold">#{job.token}</span>
           <StatusBadge status={job.status} />

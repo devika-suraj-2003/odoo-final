@@ -34,7 +34,35 @@ export interface FarmerField {
   crop: 'SOYBEAN' | 'WHEAT' | 'OTHER'
   /** The farmer's own crop name when crop is OTHER */
   cropName?: string | null
+  /** The size as the farmer typed it */
+  enteredValue?: number | string
+  enteredUnit?: 'ACRE' | 'BIGHA'
+  villageId?: string
   villageName: string
+}
+
+export interface FieldInput {
+  name: string
+  value: number
+  unit: 'ACRE' | 'BIGHA'
+  crop: FarmerField['crop']
+  cropName?: string | null
+}
+
+export interface ProfileInput {
+  name?: string
+  photo?: string | null
+  address?: string | null
+  /** The whole 12 digits: the server checks them and keeps only the last 4 */
+  aadhaar?: string | null
+}
+
+export interface Usage {
+  memberSince: string
+  machineMinutes: number
+  toolMinutes: number
+  machines: { bookingId: string; token: number; machineType: MachineType; machineName: string | null; fieldName: string; takenAt: string; returnedAt: string | null; minutes: number; stuckMinutes: number; running: boolean }[]
+  tools: { id: string; toolCode: string; toolType: 'SPRAYER' | 'PUMP'; days: number; takenAt: string; dueAt: string; returnedAt: string | null; minutes: number; running: boolean; late: boolean }[]
 }
 
 export interface FarmerMe {
@@ -46,6 +74,11 @@ export interface FarmerMe {
   billToken: string
   hasPassword: boolean
   balance: number
+  photo: string | null
+  address: string | null
+  /** Only the last 4 digits are kept */
+  aadhaarLast4: string | null
+  createdAt: string
   village: { id: string; name: string }
   group: { id: string; name: string } | null
   fields: FarmerField[]
@@ -77,6 +110,11 @@ export const farmerApi = {
     data<FarmerSession>(http.post('/farmer/register', input)),
   setPassword: (password: string) => data<{ ok: true }>(http.post('/farmer/password', { password })),
   me: () => data<FarmerMe>(http.get('/farmer/me')),
+  updateProfile: (input: ProfileInput) => data<FarmerMe>(http.patch('/farmer/profile', input)),
+  addField: (input: FieldInput) => data<FarmerMe>(http.post('/farmer/fields', input)),
+  updateField: (id: string, input: FieldInput) => data<FarmerMe>(http.patch(`/farmer/fields/${id}`, input)),
+  deleteField: (id: string) => data<FarmerMe>(http.delete(`/farmer/fields/${id}`)),
+  usage: () => data<Usage>(http.get('/farmer/usage')),
   quote: (machineType: MachineType, fieldId: string, date: string) => data<Quote>(http.get('/farmer/quote', { params: { machineType, fieldId, date } })),
   book: (machineType: MachineType, fieldId: string, start: string | null) =>
     data<{ bookings: ApiBooking[] }>(http.post('/farmer/bookings', { machineType, fieldId, start })).then((r) => r.bookings.map(fromApiBooking)),

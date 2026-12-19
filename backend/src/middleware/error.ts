@@ -24,6 +24,18 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     return;
   }
 
+  // A query names a column the generated client does not know: the schema changed, but `prisma generate` did not run
+  // (on Windows it fails while the backend is running, because the engine file is locked).
+  if (err instanceof Prisma.PrismaClientValidationError && /Unknown (field|argument)/i.test(err.message)) {
+    console.error("[db] The Prisma client is older than schema.prisma. Stop the backend (Ctrl+C), run: npx prisma generate, then npm run dev");
+    console.error(err.message.split("\n").slice(-3).join("\n"));
+    res.status(500).json({
+      error: "The backend's database code is out of date. Stop the backend with Ctrl+C, run npx prisma migrate deploy and npx prisma generate in the backend folder, then npm run dev.",
+      details: { db: "generate" },
+    });
+    return;
+  }
+
   const status = typeof err?.status === "number" ? err.status : 500;
   if (status >= 500) {
     console.error(err);

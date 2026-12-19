@@ -240,6 +240,12 @@ model Farmer {
   reliabilityReason String?
   passbookToken     String   @unique @default(uuid()) // public /f/:passbookToken
   billToken         String   @unique @default(uuid()) // public /bill/:token
+  /// Profile photo from the farmer app: a small JPEG data URL
+  photo             String?
+  /// Permanent address, as the farmer writes it
+  address           String?
+  /// Only the last 4 digits of the Aadhaar number are kept, never the whole number
+  aadhaarLast4      String?
   createdAt         DateTime @default(now())
 
   village       Village       @relation(fields: [villageId], references: [id])

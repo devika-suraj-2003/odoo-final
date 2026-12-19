@@ -1,24 +1,26 @@
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarCheck, Home, LogOut, PlusCircle } from 'lucide-react'
+import { CalendarCheck, Home, LogOut, PlusCircle, UserRound } from 'lucide-react'
 import { toApiError } from '@/api/api'
 import { farmerApi, farmerLoggedIn, farmerLogout } from '@/api/farmerApi'
 import { LanguageMenu } from '@/components/LanguageMenu'
 import { Logo } from '@/components/Logo'
 import { FarmScene3D } from '@/components/FarmScene3D'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n/I18nProvider'
 import { cn } from '@/lib/utils'
+import { initialsOf } from './KisanProfile'
 
 const TABS = [
   { to: '/kisan', label: 'kisan.tabHome', icon: Home, end: true },
   { to: '/kisan/book', label: 'kisan.tabBook', icon: PlusCircle, end: false },
   { to: '/kisan/bookings', label: 'kisan.tabBookings', icon: CalendarCheck, end: false },
+  { to: '/kisan/profile', label: 'kisan.tabProfile', icon: UserRound, end: false },
 ]
 
-/** Farmer web app: a top bar with three sections, content up to 1150px wide. */
+/** Farmer web app: a top bar with three sections, content up to 1280px wide. */
 /**
  * Cards rise into place one after another in 3D on every page,
  * and lean gently toward the pointer while it moves over them.
@@ -76,15 +78,14 @@ export function KisanShell() {
     return <Navigate to="/" replace />
   }
   const logout = () => { farmerLogout(); navigate('/', { replace: true }) }
-  const initials = me.data?.name.split(' ').map((p) => p[0]).slice(0, 2).join('') ?? ''
 
   return (
     <div className="kisan-app relative min-h-dvh">
       {/* The same live 3D farm as the login, softened behind the app */}
       <FarmScene3D className="fixed inset-0 z-0" />
       <div aria-hidden className="kisan-veil pointer-events-none fixed inset-0 z-0" />
-      <header className="sticky top-0 z-30 border-b border-white/60 bg-white/70 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1150px] items-center gap-6 px-4 md:px-8">
+      <header className="sticky top-0 z-30 border-b border-white/70 bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-6 px-4 md:px-8">
           <Logo subtitle={t('kisan.portal')} />
           <nav className="flex flex-1 gap-1 overflow-x-auto">
             {TABS.map(({ to, label, icon: Icon, end }) => (
@@ -97,18 +98,22 @@ export function KisanShell() {
           </nav>
           <div className="flex items-center gap-2">
             <LanguageMenu />
-            <div className="hidden items-center gap-2 sm:flex">
-              <Avatar className="size-8"><AvatarFallback className="bg-green-100 text-xs text-green-800">{initials}</AvatarFallback></Avatar>
-              <div className="text-sm leading-tight">
+            {/* The farmer's photo, or initials until one is added. It opens the profile. */}
+            <NavLink to="/kisan/profile" title={t('kisan.tabProfile')} className="flex items-center gap-2 rounded-full p-0.5 pr-2 transition-colors hover:bg-muted">
+              <Avatar className="size-9 ring-2 ring-green-600/30">
+                {me.data?.photo && <AvatarImage src={me.data.photo} alt={me.data.name} />}
+                <AvatarFallback className="bg-green-100 text-xs font-semibold text-green-800">{initialsOf(me.data?.name)}</AvatarFallback>
+              </Avatar>
+              <div className="hidden text-sm leading-tight sm:block">
                 <div className="font-medium">{me.data?.name}</div>
                 <div className="text-xs text-muted-foreground">{me.data?.phone}</div>
               </div>
-            </div>
+            </NavLink>
             <Button size="icon" variant="ghost" aria-label={t('top.logout')} title={t('top.logout')} onClick={logout}><LogOut /></Button>
           </div>
         </div>
       </header>
-      <main ref={mainRef} className="relative z-10 mx-auto max-w-[1150px] px-4 py-8 md:px-8">
+      <main ref={mainRef} className="relative z-10 mx-auto max-w-[1280px] px-4 py-8 md:px-8">
         <div key={location.pathname} className="page-in"><Outlet /></div>
       </main>
     </div>

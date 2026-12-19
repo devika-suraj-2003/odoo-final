@@ -17,7 +17,7 @@ export function MyJobs() {
   const q = useQuery({ queryKey: ['op-jobs'], queryFn: api.op.jobs })
   return (
     <div>
-      <h1 className="text-xl font-semibold">{t('op.hello', { name: user?.name.split(' ')[0] ?? '' })}</h1>
+      <h1 className="text-xl font-semibold lg:text-2xl">{t('op.hello', { name: user?.name.split(' ')[0] ?? '' })}</h1>
       <QueryState query={q} isEmpty={(d) => d.length === 0}>
         {(jobs) => {
           const today = jobs.filter((j) => isSameDay(new Date(j.start!), new Date()))
@@ -25,7 +25,7 @@ export function MyJobs() {
           return (
             <>
               <p className="mb-4 text-sm text-muted-foreground">{t('op.jobsLeft', { n: String(left), total: String(today.length) })}</p>
-              <div className="space-y-3">
+              <div className="grid gap-3 lg:grid-cols-2 lg:gap-4 2xl:grid-cols-3">
                 {jobs.map((j) => {
                   const live = j.status === 'IN_PROGRESS'
                   return (

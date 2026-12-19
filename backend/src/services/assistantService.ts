@@ -22,6 +22,7 @@ Farmer app (farmers log in on the home page "/"):
 - /kisan : farmer home, next booking, what they owe (khata), their fields and group
 - /kisan/book : book a machine: pick the machine, the field and the day; the app shows the price and the first free time, then gives a token
 - /kisan/bookings : my bookings, cancel a token
+- /kisan/profile : my photo, Aadhaar, permanent address, my fields (add, change, remove), and how long each machine and tool was used
 - /kisan/password : set or change the farmer password
 Office staff (log in at /login with the "Office staff" link):
 - /dashboard : owner dashboard: income, running cost, profit, dues by village; Share as PDF and Share on WhatsApp, with Today / Week / Season

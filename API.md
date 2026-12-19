@@ -366,11 +366,55 @@ File: `farmerApp.ts`. For `/kisan` and the sign-up on the home page. A farmer's 
   "id": "far_shivram", "name": "Shivram Patel", "phone": "9893011122", "language": "hi",
   "passbookToken": "0b9f6c1e-6f0e-4a53-9c1f-2f6c7b1d8e10", "billToken": "5d2c7a90-1b7e-4c55-8a53-0c8f3e9a7b21",
   "hasPassword": true, "balance": 2550,
+  "photo": null, "address": "Ward 4, near the Hanuman temple, Sanwer", "aadhaarLast4": "2346", "createdAt": "2026-06-01T05:30:00.000Z",
   "village": { "id": "vil_sanwer", "name": "Sanwer" }, "group": { "id": "grp_sanwer", "name": "Sanwer Kisan Samuh" },
   "fields": [{
     "id": "fld_shivram_1", "farmerId": "far_shivram", "name": "Nadi wala khet", "villageId": "vil_sanwer", "districtId": "dis_indore",
     "acres": 3, "enteredValue": 12, "enteredUnit": "BIGHA", "crop": "SOYBEAN", "cropName": null, "createdAt": "2026-06-01T05:32:00.000Z",
     "villageName": "Sanwer"
+  }]
+}
+```
+
+`photo`, `address` and `aadhaarLast4` are only in this answer: staff lists, the bill and the passbook never send them.
+
+#### PATCH /api/farmer/profile
+- **Auth:** Farmer
+- **Request:** any of `{ "name": "Shivram Patel", "photo": "data:image/jpeg;base64,...", "address": "Ward 4, Sanwer", "aadhaar": "2341 2341 2346" }`. `photo` is a jpg, png or webp data URL up to 400 KB. `null` takes a photo, address or Aadhaar off.
+- **Response 200:** same as GET /api/farmer/me
+- **Errors:** 400 not a valid Aadhaar number (12 digits, the first 2-9, a Verhoeff check digit). The whole number is never saved: only `aadhaarLast4`
+
+#### POST /api/farmer/fields
+- **Auth:** Farmer
+- **Request:** `{ "name": "Nadi wala khet", "value": 12, "unit": "BIGHA", "crop": "OTHER", "cropName": "Sugarcane", "villageId": "vil_sanwer" }` (`villageId` defaults to the farmer's village; bigha turn into acres with the district's `bighaToAcre`)
+- **Response 201:** same as GET /api/farmer/me
+- **Errors:** 400 `cropName` missing for OTHER; 409 already 20 fields
+
+#### PATCH /api/farmer/fields/:id
+- **Auth:** Farmer
+- **Request:** same as POST /api/farmer/fields
+- **Response 200:** same as GET /api/farmer/me
+- **Errors:** 404 not the farmer's own field
+
+#### DELETE /api/farmer/fields/:id
+- **Auth:** Farmer
+- **Response 200:** same as GET /api/farmer/me
+- **Errors:** 404 not the farmer's own field; 409 the last field, or a field with bookings (it stays for the bills)
+
+#### GET /api/farmer/usage
+- **Auth:** Farmer
+- **Response 200:** when each machine and tool was taken and given back, and the minutes used. A job or loan that is still running counts up to now. The last 100 of each, newest first.
+```json
+{
+  "memberSince": "2026-06-01T05:30:00.000Z", "machineMinutes": 95, "toolMinutes": 2880,
+  "machines": [{
+    "bookingId": "bkg_1", "token": 41, "machineType": "HARVESTER", "machineName": "Combine Harvester 1", "fieldName": "Nadi wala khet",
+    "takenAt": "2026-03-18T00:35:00.000Z", "returnedAt": "2026-03-18T02:10:00.000Z", "minutes": 95, "stuckMinutes": 0, "running": false
+  }],
+  "tools": [{
+    "id": "trn_1", "toolCode": "SPR-01", "toolType": "SPRAYER", "days": 2,
+    "takenAt": "2026-03-10T03:00:00.000Z", "dueAt": "2026-03-12T03:00:00.000Z", "returnedAt": "2026-03-12T03:00:00.000Z",
+    "minutes": 2880, "running": false, "late": false
   }]
 }
 ```
@@ -1423,4 +1467,6 @@ For Dhananjay. The frontend is already changed where it had to be.
 | POST /users | Only the OWNER, as the code already did |
 | Field | `cropName` |
 | Message events | New FARMER_CODE |
+| Farmer | New `photo`, `address`, `aadhaarLast4` (only the last 4 digits are kept). Only GET /farmer/me sends them |
+| PATCH /farmer/profile, POST/PATCH/DELETE /farmer/fields, GET /farmer/usage | New, for the farmer's profile page |
 | Database | Migration `farmer_accounts`: new table `FarmerCode`. Passwords stay in `FarmerLogin` |

@@ -2,6 +2,7 @@
 import { MachineType } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
+import { isAadhaar } from "../lib/aadhaar";
 import { id, idParams, name, phone, time } from "../lib/schemas";
 import { requireFarmer } from "../middleware/farmerAuth";
 import { validate } from "../middleware/validate";
@@ -52,6 +53,53 @@ farmerAppRouter.post("/farmer/password", requireFarmer, validate({ body: z.objec
 
 farmerAppRouter.get("/farmer/me", requireFarmer, async (req, res) => {
   res.json(await farmerApp.me(req.farmer!.farmerId));
+});
+
+// A small square photo made in the browser. Kept in the database, so it needs no file storage.
+const avatar = z
+  .string()
+  .max(400_000, "The photo is too big")
+  .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/, "Must be a jpg, png or webp photo");
+const profileBody = z
+  .object({
+    name: name.optional(),
+    photo: avatar.nullable().optional(),
+    address: z.string().trim().max(300).nullable().optional(),
+    aadhaar: z
+      .string()
+      .trim()
+      .refine(isAadhaar, "Not a valid Aadhaar number: check the 12 digits")
+      .nullable()
+      .optional(),
+  })
+  .strict();
+farmerAppRouter.patch("/farmer/profile", requireFarmer, validate({ body: profileBody }), async (req, res) => {
+  res.json(await farmerApp.updateProfile(req.farmer!.farmerId, req.body));
+});
+
+const fieldBody = z
+  .object({
+    name: z.string().trim().min(1).max(40),
+    value: z.number().positive().max(2000),
+    unit: z.enum(["ACRE", "BIGHA"]),
+    crop: z.enum(["SOYBEAN", "WHEAT", "OTHER"]),
+    cropName: z.string().trim().min(2).max(40).nullish(),
+    villageId: id.optional(),
+  })
+  .strict()
+  .refine((b) => b.crop !== "OTHER" || b.cropName, { path: ["cropName"], message: "Write the crop name" });
+farmerAppRouter.post("/farmer/fields", requireFarmer, validate({ body: fieldBody }), async (req, res) => {
+  res.status(201).json(await farmerApp.addField(req.farmer!.farmerId, req.body));
+});
+farmerAppRouter.patch("/farmer/fields/:id", requireFarmer, validate({ params: idParams, body: fieldBody }), async (req, res) => {
+  res.json(await farmerApp.updateField(req.farmer!.farmerId, req.params.id as string, req.body));
+});
+farmerAppRouter.delete("/farmer/fields/:id", requireFarmer, validate({ params: idParams }), async (req, res) => {
+  res.json(await farmerApp.deleteField(req.farmer!.farmerId, req.params.id as string));
+});
+
+farmerAppRouter.get("/farmer/usage", requireFarmer, async (req, res) => {
+  res.json(await farmerApp.usage(req.farmer!.farmerId));
 });
 
 const quoteQuery = z.object({

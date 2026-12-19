@@ -163,6 +163,7 @@ async function ownFarmer(farmerId: string) {
     where: { id: farmerId },
     select: {
       id: true, name: true, phone: true, language: true, passbookToken: true, billToken: true, login: { select: { farmerId: true } },
+      photo: true, address: true, aadhaarLast4: true, createdAt: true,
       village: { select: { id: true, name: true } },
       group: { select: { id: true, name: true } },
       fields: { orderBy: { createdAt: "asc" }, include: { village: { select: { name: true } } } },
@@ -179,6 +180,145 @@ export async function me(farmerId: string) {
     hasPassword: Boolean(login),
     balance: await ledgerService.balance(farmerId),
     fields: fields.map(({ village, ...f }) => ({ ...f, acres: Number(f.acres), villageName: village.name })),
+  };
+}
+
+// ---------- Profile ----------
+
+export interface ProfileInput {
+  name?: string;
+  /** A small JPEG data URL, or null to take the photo off */
+  photo?: string | null;
+  address?: string | null;
+  /** The whole number is checked, then only its last 4 digits are saved. null takes it off. */
+  aadhaar?: string | null;
+}
+
+export async function updateProfile(farmerId: string, { name, photo, address, aadhaar }: ProfileInput) {
+  await ownFarmer(farmerId);
+  await prisma.farmer.update({
+    where: { id: farmerId },
+    data: {
+      ...(name !== undefined && { name }),
+      ...(photo !== undefined && { photo }),
+      ...(address !== undefined && { address: address || null }),
+      ...(aadhaar !== undefined && { aadhaarLast4: aadhaar ? aadhaar.replace(/\s/g, "").slice(-4) : null }),
+    },
+  });
+  return me(farmerId);
+}
+
+// ---------- Fields ----------
+
+export interface FieldInput {
+  name: string;
+  /** The size as the farmer says it, in acres or bigha */
+  value: number;
+  unit: "ACRE" | "BIGHA";
+  crop: Crop;
+  cropName?: string | null;
+  /** Defaults to the farmer's own village */
+  villageId?: string;
+}
+
+async function fieldData(farmerId: string, { name, value, unit, crop, cropName, villageId }: FieldInput) {
+  const farmer = await prisma.farmer.findUnique({ where: { id: farmerId }, select: { villageId: true } });
+  if (!farmer) throw new HttpError(401, "This account no longer exists");
+  const village = await prisma.village.findUnique({
+    where: { id: villageId ?? farmer.villageId },
+    select: { id: true, districtId: true, district: { select: { bighaToAcre: true } } },
+  });
+  if (!village) throw new HttpError(400, "Pick the village from the list", { villageId: "unknown" });
+  const acres = unit === "BIGHA" ? Math.round(value * Number(village.district.bighaToAcre) * 100) / 100 : value;
+  if (acres <= 0) throw new HttpError(400, "The field is too small", { value: "too small" });
+  return {
+    name, villageId: village.id, districtId: village.districtId, acres, enteredValue: value, enteredUnit: unit, crop,
+    cropName: crop === "OTHER" ? cropName ?? null : null,
+  };
+}
+
+export async function addField(farmerId: string, input: FieldInput) {
+  const count = await prisma.field.count({ where: { farmerId } });
+  if (count >= 20) throw new HttpError(409, "You can keep up to 20 fields");
+  await prisma.field.create({ data: { farmerId, ...(await fieldData(farmerId, input)) } });
+  return me(farmerId);
+}
+
+export async function updateField(farmerId: string, fieldId: string, input: FieldInput) {
+  await ownField(farmerId, fieldId);
+  await prisma.field.update({ where: { id: fieldId }, data: await fieldData(farmerId, input) });
+  return me(farmerId);
+}
+
+/** A field with bookings stays, so the farmer's history and bills keep their field. */
+export async function deleteField(farmerId: string, fieldId: string) {
+  await ownField(farmerId, fieldId);
+  const [count, bookings] = await Promise.all([
+    prisma.field.count({ where: { farmerId } }),
+    prisma.booking.count({ where: { fieldId } }),
+  ]);
+  if (count <= 1) throw new HttpError(409, "Keep at least one field, so you can book machines");
+  if (bookings) throw new HttpError(409, "This field has bookings, so it stays in your history. You can change its name or size instead.");
+  await prisma.field.delete({ where: { id: fieldId } });
+  return me(farmerId);
+}
+
+// ---------- How long machines and tools were used ----------
+
+const minutesBetween = (from: Date, to: Date) => Math.max(0, Math.round((to.getTime() - from.getTime()) / MINUTE));
+
+/** When each machine and each tool was taken and given back, and the time used. Running ones count up to now. */
+export async function usage(farmerId: string) {
+  const now = new Date();
+  const [jobs, rentals, farmer] = await Promise.all([
+    prisma.job.findMany({
+      where: { booking: { farmerId }, startedAt: { not: null } },
+      select: {
+        startedAt: true, endedAt: true, stuckMinutes: true,
+        booking: { select: { id: true, token: true, machineType: true, field: { select: { name: true } }, machine: { select: { name: true } } } },
+      },
+      orderBy: { startedAt: "desc" },
+      take: 100,
+    }),
+    prisma.toolRental.findMany({
+      where: { farmerId },
+      select: { id: true, days: true, outAt: true, dueAt: true, inAt: true, tool: { select: { code: true, type: true } } },
+      orderBy: { outAt: "desc" },
+      take: 100,
+    }),
+    prisma.farmer.findUnique({ where: { id: farmerId }, select: { createdAt: true } }),
+  ]);
+  const machines = jobs.map(({ startedAt, endedAt, stuckMinutes, booking }) => ({
+    bookingId: booking.id,
+    token: booking.token,
+    machineType: booking.machineType,
+    machineName: booking.machine?.name ?? null,
+    fieldName: booking.field.name,
+    takenAt: startedAt!,
+    returnedAt: endedAt,
+    minutes: minutesBetween(startedAt!, endedAt ?? now),
+    stuckMinutes,
+    running: !endedAt,
+  }));
+  const tools = rentals.map(({ id, days, outAt, dueAt, inAt, tool }) => ({
+    id,
+    toolCode: tool.code,
+    toolType: tool.type,
+    days,
+    takenAt: outAt,
+    dueAt,
+    returnedAt: inAt,
+    minutes: minutesBetween(outAt, inAt ?? now),
+    running: !inAt,
+    late: (inAt ?? now) > dueAt,
+  }));
+  const sum = (rows: { minutes: number }[]) => rows.reduce((n, r) => n + r.minutes, 0);
+  return {
+    memberSince: farmer?.createdAt ?? now,
+    machineMinutes: sum(machines),
+    toolMinutes: sum(tools),
+    machines,
+    tools,
   };
 }
 

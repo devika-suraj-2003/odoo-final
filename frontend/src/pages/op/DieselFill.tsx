@@ -67,7 +67,10 @@ export function DieselFill() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">{t('nav.dieselFill')}</h1>
+      <h1 className="text-xl font-semibold lg:text-2xl">{t('nav.dieselFill')}</h1>
+      {/* Phone: one column. Laptop: the numbers on the left, the photo and Save on the right */}
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:space-y-0">
+      <div className="space-y-4 lg:rounded-xl lg:border lg:bg-card lg:p-6">
       <FormField label={t('nb.whichMachine')}>
         <Select value={machineId} onValueChange={setMachineId}>
           <SelectTrigger className="h-12"><SelectValue /></SelectTrigger>
@@ -85,8 +88,12 @@ export function DieselFill() {
       <FormField label={t('diesel.hours')} htmlFor="d-h" error={errors.hours} hint={t('diesel.hoursHint')}>
         <Input id="d-h" type="number" inputMode="decimal" className="h-12 text-lg" value={hours} onChange={(e) => setHours(e.target.value)} aria-invalid={!!errors.hours} />
       </FormField>
+      </div>
+      <div className="space-y-4">
       <PhotoInput value={photo} onChange={setPhoto} label={t('diesel.photo')} error={errors.photo} />
       <Button size="xl" className="w-full" onClick={submit} disabled={save.isPending}>{save.isPending && <Loader2 className="animate-spin" />} {t('common.save')}</Button>
+      </div>
+      </div>
     </div>
   )
 }

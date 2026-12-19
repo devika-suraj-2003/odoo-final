@@ -47,7 +47,10 @@ export function Breakdown() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">{t('nav.breakdown')}</h1>
+      <h1 className="text-xl font-semibold lg:text-2xl">{t('nav.breakdown')}</h1>
+      {/* Phone: one column. Laptop: what broke on the left, the photo and Send on the right */}
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:space-y-0">
+      <div className="space-y-4 lg:rounded-xl lg:border lg:bg-card lg:p-6">
       <FormField label={t('nb.whichMachine')}>
         <Select value={machineId} onValueChange={(v) => { setMachineId(v); setPartId(null) }}>
           <SelectTrigger className="h-12"><SelectValue /></SelectTrigger>
@@ -56,7 +59,7 @@ export function Breakdown() {
       </FormField>
       <div>
         <div className="mb-1.5 text-sm font-medium">{t('bd.whatBroke')}</div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
           {options.map((p) => (
             <button key={p.id} type="button" aria-pressed={partId === p.id} onClick={() => { setPartId(p.id); setError(null) }}
               className={cn('rounded-lg border p-3 text-left text-sm', partId === p.id ? 'border-primary bg-accent font-medium' : 'bg-card hover:bg-muted/50')}>
@@ -70,10 +73,14 @@ export function Breakdown() {
       <FormField label={t('bd.note')} htmlFor="bd-note">
         <Textarea id="bd-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('bd.notePlaceholder')} />
       </FormField>
+      </div>
+      <div className="space-y-4">
       <PhotoInput value={photo} onChange={setPhoto} label={t('bd.photo')} />
       <Button size="xl" variant="destructive" className="w-full" disabled={send.isPending} onClick={() => { if (partId === null) return setError(t('bd.errPart')); send.mutate() }}>
         {send.isPending && <Loader2 className="animate-spin" />} {t('bd.send')}
       </Button>
+      </div>
+      </div>
     </div>
   )
 }

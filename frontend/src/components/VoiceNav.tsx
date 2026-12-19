@@ -21,7 +21,7 @@ const WORDS: [Command, RegExp][] = [
 const ICON: Record<Command, typeof Fuel> = { job: Play, stuck: Hourglass, diesel: Fuel, breakdown: Wrench, pay: IndianRupee, call: Phone }
 
 /** Big round mic in the middle of the operator's tab bar: say "डीज़ल" or "अगला काम" to jump there. */
-export function VoiceNav() {
+export function VoiceNav({ inline = false }: { inline?: boolean }) {
   const { t } = useT()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -71,14 +71,17 @@ export function VoiceNav() {
         type="button"
         onClick={() => { setOpen(true); if (canListen) listen() }}
         aria-label={t('vnav.open')}
-        className="absolute -top-7 left-1/2 grid size-16 -translate-x-1/2 place-items-center rounded-full bg-primary text-white shadow-[0_6px_16px_-4px_rgb(21_128_61/.5)] ring-4 ring-background transition-transform active:scale-95"
+        className={inline
+          ? 'flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-medium text-white shadow-[0_6px_16px_-6px_rgb(21_128_61/.6)] transition-transform hover:brightness-110 active:scale-95'
+          : 'absolute -top-7 left-1/2 grid size-16 -translate-x-1/2 place-items-center rounded-full bg-primary text-white shadow-[0_6px_16px_-4px_rgb(21_128_61/.5)] ring-4 ring-background transition-transform active:scale-95'}
       >
-        <Mic className="size-7" />
+        <Mic className={inline ? 'size-4' : 'size-7'} />
+        {inline && t('vnav.open')}
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30" onClick={() => setOpen(false)}>
-          <div className="page-in w-full max-w-[420px] rounded-t-3xl bg-background p-5 pb-8" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 lg:items-center" onClick={() => setOpen(false)}>
+          <div className="page-in w-full max-w-[420px] rounded-t-3xl bg-background p-5 pb-8 lg:max-w-[520px] lg:rounded-3xl lg:p-7" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between">
               <div>
                 <div className="font-deva text-xl font-semibold">{listening ? t('vnav.listening') : t('vnav.title')}</div>

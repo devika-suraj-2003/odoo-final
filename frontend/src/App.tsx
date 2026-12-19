@@ -38,6 +38,7 @@ import { KisanBook } from '@/pages/kisan/KisanBook'
 import { KisanBookings } from '@/pages/kisan/KisanBookings'
 import { KisanHome } from '@/pages/kisan/KisanHome'
 import { KisanPassword } from '@/pages/kisan/KisanPassword'
+import { KisanProfile } from '@/pages/kisan/KisanProfile'
 import { KisanShell } from '@/pages/kisan/KisanShell'
 import { Payroll } from '@/pages/owner/Payroll'
 import { Messages } from '@/pages/owner/Messages'
@@ -123,6 +124,7 @@ export default function App() {
         <Route path="/kisan/book" element={<KisanBook />} />
         <Route path="/kisan/bookings" element={<KisanBookings />} />
         <Route path="/kisan/password" element={<KisanPassword />} />
+        <Route path="/kisan/profile" element={<KisanProfile />} />
       </Route>
 
       <Route element={<RequireRole roles={['OWNER', 'MANAGER', 'MECHANIC']}><AppShell /></RequireRole>}>
