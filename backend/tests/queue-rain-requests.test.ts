@@ -233,7 +233,9 @@ it("a missed call from an unknown number gets a request, a token and a reply", a
   expect(walkIn.body).toMatchObject({ token: null, message: null });
 
   const list = await get("/requests", { source: "MISSED_CALL", status: "NEW", search: unknownPhone });
-  expect(list.body).toMatchObject({ total: 1, items: [{ id: res.body.id }] });
+  expect(list.body).toMatchObject({ total: 1, items: [{ id: res.body.id, token: res.body.token }] });
+  const both = await get("/requests", { search: farmerPhone });
+  expect(both.body.items.map((r: { token: number | null }) => r.token)).toEqual([null, known.body.token]);
 });
 
 it("calls back and closes requests, with a reason", async () => {

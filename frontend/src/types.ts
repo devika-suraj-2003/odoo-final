@@ -141,6 +141,8 @@ export interface Request {
   id: Id
   source: RequestSource
   phone: string
+  /** Only missed calls get one. */
+  token?: number | null
   farmerId?: Id | null
   farmerName?: string
   note?: string

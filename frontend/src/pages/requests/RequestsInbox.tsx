@@ -106,6 +106,7 @@ export function RequestsInbox() {
                     <div className="min-w-48 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{r.farmerName ?? r.phone.replace(/(\d{5})(\d{5})/, '$1 $2')}</span>
+                        {r.token != null && <span className="rounded-md bg-brand-dark px-2 py-0.5 font-mono text-sm font-semibold text-white">#{r.token}</span>}
                         {!r.farmerId && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">{t('req.newCaller')}</span>}
                         <span className="text-xs text-muted-foreground">{t(`source.${r.source}`)}</span>
                       </div>
