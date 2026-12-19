@@ -1,9 +1,9 @@
-// TODO Athul: GET /rain-delay/preview and POST /rain-delay, see API.md.
 import { Router } from "express";
 import { z } from "zod";
 import { id } from "../lib/schemas";
 import { requireAuth, requireStaff } from "../middleware/auth";
 import { validate } from "../middleware/validate";
+import { delayVillage, previewDelay } from "../services/rainDelayService";
 import { rainLog, rainTotals, waitingCounts } from "../services/rainService";
 import { addReading, previewRain } from "../services/rainTriggerService";
 
@@ -30,4 +30,14 @@ rainRouter.get("/rain/preview", requireStaff, validate({ query: previewQuery }),
 const readingBody = z.object({ districtId: id, mm: z.number().positive().max(1000), date: z.iso.date().optional() });
 rainRouter.post("/rain", requireStaff, validate({ body: readingBody }), async (req, res) => {
   res.status(201).json(await addReading(req.body));
+});
+
+const days = z.number().int().min(1).max(14);
+const delayQuery = z.object({ villageId: id, days: z.coerce.number().pipe(days) });
+rainRouter.get("/rain-delay/preview", requireStaff, validate({ query: delayQuery }), async (req, res) => {
+  res.json(await previewDelay(req.query as unknown as z.infer<typeof delayQuery>));
+});
+
+rainRouter.post("/rain-delay", requireStaff, validate({ body: z.object({ villageId: id, days }) }), async (req, res) => {
+  res.json(await delayVillage(req.body));
 });

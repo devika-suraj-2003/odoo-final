@@ -106,6 +106,8 @@ async function findOperators(tx: Db, id: string | null | undefined) {
 interface LoadOptions {
   machineType: MachineType;
   choice: Choice;
+  /** Tried before the others, for example the team a booking already has. */
+  prefer?: Choice;
   /** Villages of the new jobs. */
   villageIds: string[];
   /** Nothing before this moment will be asked for. */
@@ -124,7 +126,7 @@ export class Calendar {
     readonly travel: Travel,
   ) {}
 
-  static async load(tx: Db, { machineType, choice, villageIds, from, lock, ignoreBookingId }: LoadOptions) {
+  static async load(tx: Db, { machineType, choice, prefer, villageIds, from, lock, ignoreBookingId }: LoadOptions) {
     const machineIds = await findMachines(tx, machineType, choice.machineId, "machine");
     const tractorIds = NEEDS_TRACTOR.includes(machineType)
       ? await findMachines(tx, "TRACTOR_ROTAVATOR", choice.tractorId, "tractor")
@@ -165,9 +167,15 @@ export class Calendar {
       orderBy: { from: "asc" },
     });
 
-    const pick = (ids: string[]) => machines.filter((m) => ids.includes(m.id)).sort(byName);
+    const order = (rows: Resource[], first?: string | null) =>
+      rows.sort((a, b) => Number(b.id === first) - Number(a.id === first) || byName(a, b));
+    const pick = (ids: string[], first?: string | null) => order(machines.filter((m) => ids.includes(m.id)), first);
     return new Calendar(
-      { machine: pick(machineIds), tractor: pick(tractorIds), operator: operators.sort(byName) },
+      {
+        machine: pick(machineIds, prefer?.machineId),
+        tractor: pick(tractorIds, prefer?.tractorId),
+        operator: order(operators, prefer?.operatorId),
+      },
       rows.flatMap(({ field, start, end, ...b }) =>
         start && end ? [{ ...b, start, end, villageId: field.villageId }] : [],
       ),

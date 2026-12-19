@@ -1,13 +1,14 @@
 // The operator's phone. :id is the booking id. Who may open a job is checked in services/jobService.ts.
-// TODO Athul: breakdown reporting, see "Breakdown reporting" in API.md.
 import { StuckPaidBy } from "@prisma/client";
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { z } from "zod";
-import { idParams, photo, time } from "../lib/schemas";
+import { id, idParams, photo, time } from "../lib/schemas";
 import { requireAuth, requireRole, requireStaff, type AuthUser } from "../middleware/auth";
 import { receivePhotos } from "../middleware/upload";
 import { validate } from "../middleware/validate";
+import { previewBreakdown, reportBreakdown } from "../services/breakdownService";
 import * as jobService from "../services/jobService";
+import { storePhoto } from "../services/photoService";
 
 export const jobsRouter = Router();
 
@@ -91,3 +92,22 @@ const stuckBody = z.object({ stuckPaidBy: z.enum(StuckPaidBy) });
 jobsRouter.patch("/bookings/:id/stuck", requireStaff, withId, validate({ body: stuckBody }), async (req, res) => {
   res.json(await jobService.setStuckPaidBy(req.params.id as string, req.body.stuckPaidBy, req.user!));
 });
+
+// ---------- Breakdown ----------
+
+const breakdownQuery = z.object({ machineId: id, partId: id.optional() });
+jobsRouter.get("/op/breakdown/preview", requireAuth, validate({ query: breakdownQuery }), async (req, res) => {
+  res.json(await previewBreakdown({ ...(req.query as z.infer<typeof breakdownQuery>), reportedBy: req.user!.id }));
+});
+
+const breakdownBody = breakdownQuery.extend({
+  description: z.string().trim().min(1).max(500),
+  photoUrl: photo.optional(),
+});
+const report: RequestHandler = async (req, res) => {
+  const photoUrl = req.body.photoUrl && (await storePhoto(req.body.photoUrl));
+  res.status(201).json(await reportBreakdown({ ...req.body, photoUrl, reportedBy: req.user!.id }));
+};
+jobsRouter.post("/op/breakdown", requireAuth, validate({ body: breakdownBody }), report);
+// The old path, which the operator screen still uses.
+jobsRouter.post("/breakdowns", requireAuth, validate({ body: breakdownBody }), report);

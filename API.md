@@ -699,24 +699,31 @@ File: `jobs.ts`. The mechanic's side is in [Maintenance and parts](#maintenance-
 
 #### GET /api/op/breakdown/preview
 - **Auth:** OPERATOR, MECHANIC, Staff. Saves nothing.
-- **Request:** `?machineId=mac_harvester1&partId=prt_belt`
-- **Response 200:** (`newMachineName` and `newStart` are `null` if nothing is free in the next 30 days)
+- **Request:** `?machineId=mac_harvester1&partId=prt_belt` (`partId` is optional)
+- **Response 200:** what POST would do now
+  - `affectedTokens`: every CONFIRMED booking that is not over yet and uses the machine, also as its tractor, by start time.
+  - `moves`: the same time with another machine or tractor if one is free, otherwise the next free time. `newTractorName` is `null` for machines without a tractor.
+  - `needsManager`: nothing is free in the next 7 days. The booking stays as it is and the farmer gets no message.
+  - `stoppedMidField`: the job that was running on the machine. It is not moved.
+  - `part` and `mechanicName` can be `null`.
 ```json
 {
   "part": { "id": "prt_belt", "name": "Harvester drive belt", "machineType": "HARVESTER", "stock": 0, "minStock": 2 },
   "inStock": false, "mechanicName": "Dhananjay", "affectedTokens": [61, 62],
   "moves": [{
     "bookingId": "bkg_61", "token": 61, "farmerName": "Kailash Mandloi", "oldStart": "2026-03-18T01:30:00.000Z",
-    "newStart": "2026-03-18T05:30:00.000Z", "newMachineName": "Harvester 2"
-  }]
+    "newStart": "2026-03-18T05:30:00.000Z", "newMachineName": "Harvester 2", "newTractorName": null
+  }],
+  "needsManager": [{ "bookingId": "bkg_62", "token": 62, "farmerName": "Geeta Bai", "start": "2026-03-18T07:30:00.000Z" }],
+  "stoppedMidField": [{ "bookingId": "bkg_60", "token": 60, "farmerName": "Shivram Patel" }]
 }
 ```
-- **Errors:** 404
+- **Errors:** 404; 409 machine is already BROKEN
 
 #### POST /api/op/breakdown
 - **Auth:** OPERATOR, MECHANIC, Staff
 - **Request:** `{ "machineId": "mac_harvester1", "partId": "prt_belt", "description": "Belt snapped mid-field", "photoUrl": "data:image/jpeg;base64,..." }` (`partId` and `photoUrl` are optional)
-- **Response 201:** same as the preview, plus `breakdownId`. The machine becomes BROKEN, the bookings are moved and the farmers get BREAKDOWN_NEW_TIME.
+- **Response 201:** same as the preview, plus `breakdownId`. The machine becomes BROKEN, the breakdown is in GET /api/breakdowns for the mechanic, the bookings are moved and their farmers get BREAKDOWN_NEW_TIME. All of it or nothing.
 - **Errors:** 404; 409 machine is already BROKEN
 
 ## Rain
@@ -760,7 +767,8 @@ File: `rain.ts`
     "oldStart": "2026-06-20T00:30:00.000Z", "newStart": "2026-06-22T00:30:00.000Z",
     "textHi": "राम राम Shivram Patel जी, बारिश के कारण सीड ड्रिल अब 22/6 को 6:00 बजे आएगा।",
     "textEn": "Ram Ram Shivram Patel ji, because of rain your seed drill will now come on 22/6 at 6:00."
-  }]
+  }],
+  "needsManager": [{ "bookingId": "bkg_108", "token": 108, "farmerName": "Geeta Bai", "start": "2026-06-21T00:30:00.000Z" }]
 }
 ```
 - **Errors:** 400 `days` must be 1 to 14; 404
@@ -768,7 +776,7 @@ File: `rain.ts`
 #### POST /api/rain-delay
 - **Auth:** Staff
 - **Request:** `{ "villageId": "vil_sanwer", "days": 2 }`
-- **Response 200:** same as the preview, now saved. If the new time clashes, the booking goes to its next free slot. Farmers get RAIN_DELAY.
+- **Response 200:** same as the preview, now saved. Moves the village's CONFIRMED bookings that are not over yet. If the new time clashes, the booking goes to its next free slot. Farmers get RAIN_DELAY. Bookings in `needsManager` found nothing free within 7 days of the new time: they keep their old time and get no message.
 - **Errors:** 400; 404
 
 ---
@@ -918,11 +926,7 @@ File: `maintenance.ts`
 ```
 
 #### POST /api/breakdowns
-**To be replaced** by POST /api/op/breakdown. It only saves the report and sets the machine to BROKEN: no booking is moved and no farmer is told. Do not build a screen on it.
-- **Auth:** Any role
-- **Request:** `{ "machineId": "mac_harvester1", "description": "Belt snapped mid-field", "partId": "prt_belt", "photoUrl": "data:image/jpeg;base64,..." }` (`partId` and `photoUrl` are optional)
-- **Response 201:** the saved row, without the joined names
-- **Errors:** 404
+The old path of [POST /api/op/breakdown](#post-apiopbreakdown): same request, answer and effect. Use the new one.
 
 #### PATCH /api/breakdowns/:id
 - **Auth:** MECHANIC, Staff
