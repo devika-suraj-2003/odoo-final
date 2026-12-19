@@ -23,7 +23,7 @@ function secret() {
 }
 
 export function signToken({ id, role, name }: AuthUser) {
-  return jwt.sign({ id, role, name }, secret(), { algorithm: "HS256", expiresIn: "7d" });
+  return jwt.sign({ id, role, name }, secret(), { algorithm: "HS256", expiresIn: "8h" });
 }
 
 export const requireAuth: RequestHandler = (req, _res, next) => {
@@ -47,3 +47,9 @@ export const requireRole =
     if (!roles.includes(req.user.role)) throw new HttpError(403, "You are not allowed to do this");
     next();
   };
+
+const ownerOrManager = requireRole("OWNER", "MANAGER");
+
+/** Logged in as OWNER or MANAGER: "Staff" in API.md. */
+export const requireStaff: RequestHandler = (req, res, next) =>
+  requireAuth(req, res, (err?: unknown) => (err ? next(err) : ownerOrManager(req, res, next)));

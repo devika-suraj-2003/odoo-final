@@ -1,27 +1,13 @@
 import { afterAll, expect, it } from "vitest";
-import { prisma, type Db } from "../src/lib/prisma";
+import { prisma } from "../src/lib/prisma";
 import { templates, type MessageEvent } from "../src/messages/templates";
 import { ledgerService } from "../src/services/ledgerService";
 import { messageService } from "../src/services/messageService";
+import { getRate, seasonFor } from "../src/services/pricingService";
+import { toAcres } from "../src/services/units";
+import { withFarmer } from "./helpers";
 
 afterAll(() => prisma.$disconnect());
-
-/** Runs against the real database with a throwaway farmer, then rolls everything back. */
-async function withFarmer(run: (tx: Db, farmerId: string) => Promise<void>) {
-  const rollback = new Error("rollback");
-  await prisma
-    .$transaction(async (tx) => {
-      const id = `test-${crypto.randomUUID()}`;
-      const district = await tx.district.create({ data: { name: id, bighaToAcre: "0.25" } });
-      const village = await tx.village.create({ data: { name: "Sanwer", districtId: district.id, lat: 22.97, lng: 75.83 } });
-      const farmer = await tx.farmer.create({ data: { name: "Shivram Patel", phone: id, villageId: village.id } });
-      await run(tx, farmer.id);
-      throw rollback;
-    })
-    .catch((err) => {
-      if (err !== rollback) throw err;
-    });
-}
 
 it("messageService saves Hindi and English text with the farmer's name", () =>
   withFarmer(async (tx, farmerId) => {
@@ -82,3 +68,36 @@ it("AFTER_MANDI moves the due date of open charges and leaves the balance alone"
     const charges = await tx.ledgerEntry.findMany({ where: { farmerId, kind: "CHARGE" }, orderBy: { createdAt: "asc" } });
     expect(charges.map((c) => c.dueDate)).toEqual([null, day(30)]);
   }));
+
+it("toAcres converts bigha with the district's own size", () => {
+  expect(toAcres(12, "BIGHA", 0.25).toFixed(2)).toBe("3.00");
+  expect(toAcres(10, "BIGHA", "0.33").toFixed(2)).toBe("3.30");
+  expect(toAcres(2.5, "ACRE", 0.25).toFixed(2)).toBe("2.50");
+  expect(() => toAcres(0.01, "BIGHA", 0.25)).toThrow("too small");
+});
+
+it("getRate uses the group rate when there is one, else the rate card", () =>
+  withFarmer(async (tx, farmerId) => {
+    const key = { machineType: "SEED_DRILL", season: "KHARIF" } as const;
+    await tx.rateCard.upsert({
+      where: { machineType_season: key },
+      create: { ...key, unit: "ACRE", rate: 900 },
+      update: { unit: "ACRE", rate: 900 },
+    });
+    const group = await tx.farmerGroup.create({
+      data: { name: "Test", leaderFarmerId: farmerId, rates: { create: { machineType: "SEED_DRILL", rate: 850 } } },
+    });
+    const other = await tx.farmerGroup.create({ data: { name: "No rates", leaderFarmerId: farmerId } });
+
+    const standard = { rate: 900, unit: "ACRE", source: "STANDARD" };
+    expect(await getRate("SEED_DRILL", "KHARIF", group.id, tx)).toEqual({ rate: 850, unit: "ACRE", source: "GROUP" });
+    expect(await getRate("SEED_DRILL", "KHARIF", other.id, tx)).toEqual(standard);
+    expect(await getRate("SEED_DRILL", "KHARIF", null, tx)).toEqual(standard);
+  }));
+
+it("season follows the crop, and the IST month for other crops", () => {
+  expect(seasonFor("SOYBEAN", new Date("2026-12-19"))).toBe("KHARIF");
+  expect(seasonFor("WHEAT", new Date("2026-07-01"))).toBe("RABI");
+  expect(seasonFor("OTHER", new Date("2026-05-31T19:00:00Z"))).toBe("KHARIF"); // already 1 June in India
+  expect(seasonFor("OTHER", new Date("2026-11-01T00:00:00Z"))).toBe("RABI");
+});

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import type { ZodError } from "zod";
 
 /** Throw this anywhere in a route or service; the error middleware turns it into { error, details }. */
@@ -19,4 +20,14 @@ export function zodDetails(err: ZodError): Record<string, string> {
     details[issue.path.join(".") || "_"] ??= issue.message;
   }
   return details;
+}
+
+/** Runs a write and turns a unique-constraint failure into the given 409. */
+export async function orConflict<T>(write: Promise<T>, conflict: HttpError): Promise<T> {
+  try {
+    return await write;
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw conflict;
+    throw err;
+  }
 }

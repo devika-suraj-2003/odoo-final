@@ -1,6 +1,6 @@
 // TODO Gautham: minimal working version. Keep these signatures, Athul's job confirm calls charge().
 // Rules are in API.md, "Ledger rules". Amounts are stored as positive whole rupees.
-import type { LedgerEntry, PaymentMethod, Prisma } from "@prisma/client";
+import type { LedgerEntry, PaymentMethod } from "@prisma/client";
 import { HttpError } from "../lib/errors";
 import { prisma, type Db } from "../lib/prisma";
 
@@ -35,9 +35,22 @@ function checkAmount(amount: number) {
 
 /** What the farmer owes now. Deposit, refund and damage rows only track the Rs 1,000 tool deposit. */
 export async function balance(farmerId: string, tx: Db = prisma): Promise<number> {
-  const sum = async (where: Prisma.LedgerEntryWhereInput) =>
-    (await tx.ledgerEntry.aggregate({ where: { farmerId, ...where }, _sum: { amount: true } }))._sum.amount ?? 0;
-  return (await sum({ kind: { in: [...OWED] } })) - (await sum({ kind: "PAYMENT" }));
+  return (await balances([farmerId], tx)).get(farmerId) ?? 0;
+}
+
+/** Balances for a whole list in one query. Farmers without ledger rows are missing from the map: use `?? 0`. */
+export async function balances(farmerIds: string[], tx: Db = prisma): Promise<Map<string, number>> {
+  const sums = await tx.ledgerEntry.groupBy({
+    by: ["farmerId", "kind"],
+    where: { farmerId: { in: farmerIds }, kind: { in: [...OWED, "PAYMENT"] } },
+    _sum: { amount: true },
+  });
+  const result = new Map<string, number>();
+  for (const { farmerId, kind, _sum } of sums) {
+    const amount = _sum.amount ?? 0;
+    result.set(farmerId, (result.get(farmerId) ?? 0) + (kind === "PAYMENT" ? -amount : amount));
+  }
+  return result;
 }
 
 export async function charge(input: ChargeInput, tx: Db = prisma): Promise<LedgerEntry> {
@@ -92,4 +105,4 @@ async function openChargeIds(farmerId: string, owed: number, tx: Db) {
   return open;
 }
 
-export const ledgerService = { charge, payment, balance };
+export const ledgerService = { charge, payment, balance, balances };

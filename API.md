@@ -120,12 +120,15 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 
 | Import | Use |
 |---|---|
-| `middleware/auth` | `requireAuth` sets `req.user` (`{ id, role, name }`); `requireRole("OWNER", "MANAGER")` goes after it |
+| `middleware/auth` | `requireAuth` sets `req.user` (`{ id, role, name }`); `requireRole("OWNER")` goes after it; `requireStaff` does both for OWNER and MANAGER |
 | `middleware/validate` | `validate({ body, query, params })` with zod schemas |
 | `lib/errors` | `throw new HttpError(409, "message", { field: "reason" })` |
 | `lib/prisma` | `prisma`, and the type `Db` for an optional `tx` |
 | `services/messageService` | `create(farmerId, event, vars, tx?)` saves a message. Pass `{ phone }` instead of the id when the number may be unknown |
-| `services/ledgerService` | `charge(input, tx?)`, `payment(input, tx?)`, `balance(farmerId, tx?)` |
+| `services/ledgerService` | `charge(input, tx?)`, `payment(input, tx?)`, `balance(farmerId, tx?)`, `balances(farmerIds, tx?)` for lists |
+| `services/pricingService` | `getRate(machineType, season, groupId?, tx?)`, `seasonFor(crop, at?)` |
+| `services/bookingView` | `bookingInclude` and `toBooking(row)` build the `Booking` shape |
+| `lib/schemas`, `lib/time` | zod pieces (`phone`, `id`, `paging`); `istDay(at?)` |
 | `services/strawReaperService` | `onHarvestDone(job, tx?)` |
 
 - Write full paths in your router: `ledgerRouter.get("/khata", requireAuth, ...)`.
@@ -273,7 +276,7 @@ File: `auth.ts`
 ```json
 { "token": "eyJhbGciOiJIUzI1NiJ9...", "user": { "id": "usr_athul", "name": "Athul", "role": "MANAGER", "phone": "9000000002" } }
 ```
-- **Errors:** 401 wrong phone number or password
+- **Errors:** 401 `Invalid phone or password`, the same for both. The token lasts 8 hours.
 
 #### GET /api/auth/me
 - **Auth:** Any role
@@ -281,7 +284,8 @@ File: `auth.ts`
 - **Errors:** 401 if the user no longer exists
 
 #### GET /api/users
-- **Auth:** OWNER
+- **Auth:** Staff
+- **Request:** `?role=OPERATOR` (optional)
 - **Response 200:** `[{ "id": "usr_gautham", "name": "Gautham", "role": "OPERATOR", "phone": "9000000003", "hourlyPay": 120 }]`
 
 #### POST /api/users
@@ -323,19 +327,19 @@ File: `farmers.ts`
 - **Auth:** Staff
 - **Request:** any of the POST fields
 - **Response 200:** `Farmer`
-- **Errors:** 404; 409 duplicate phone
+- **Errors:** 404; 409 duplicate phone, or the farmer leads a group and would leave it
 
 #### POST /api/fields
 - **Auth:** Staff
 - **Request:** `{ "farmerId": "far_shivram", "name": "Nadi wala khet", "villageId": "vil_sanwer", "districtId": "dis_indore", "enteredValue": 12, "enteredUnit": "BIGHA", "crop": "SOYBEAN" }`
 - **Response 201:** `Field`. The server works out `acres`: 12 bigha x 0.25 = 3 acres in Indore.
-- **Errors:** 400 `enteredValue` must be above 0; 404 farmer, village or district
+- **Errors:** 400 `enteredValue` must be above 0, or the village is not in that district; 404 farmer, village or district
 
 #### PATCH /api/fields/:id
 - **Auth:** Staff
-- **Request:** any of the POST fields except `farmerId`. `acres` is worked out again.
+- **Request:** any of the POST fields except `farmerId`. `acres` is worked out again only when the value, unit or district changes.
 - **Response 200:** `Field`
-- **Errors:** 404
+- **Errors:** 400 as above; 404
 
 #### GET /api/groups
 - **Auth:** Staff
@@ -348,7 +352,7 @@ File: `farmers.ts`
 
 #### POST /api/groups
 - **Auth:** Staff
-- **Request:** `{ "name": "Sanwer Kisan Samuh", "leaderFarmerId": "far_shivram", "memberIds": ["far_shivram", "far_geeta"], "rates": { "SEED_DRILL": 850 } }`
+- **Request:** `{ "name": "Sanwer Kisan Samuh", "leaderFarmerId": "far_shivram", "memberIds": ["far_shivram", "far_geeta"], "rates": { "SEED_DRILL": 850 } }` (`memberIds` and `rates` are optional; the leader is always a member)
 - **Response 201:** `Group`
 - **Errors:** 404 a farmer does not exist; 409 a member is already in another group
 
@@ -357,6 +361,11 @@ File: `farmers.ts`
 - **Request:** any of the POST fields. `memberIds` and `rates` replace the old ones.
 - **Response 200:** `Group`
 - **Errors:** 404; 409 a member is already in another group
+
+#### DELETE /api/groups/:id
+- **Auth:** Staff
+- **Response 204:** no body. The members stay as farmers without a group.
+- **Errors:** 404; 409 the group has bookings
 
 #### GET /api/rates/quote
 - **Auth:** Staff. Live price on the booking form.
@@ -370,6 +379,7 @@ File: `farmers.ts`
 
 #### GET /api/villages
 - **Auth:** Any role
+- **Request:** `?districtId=dis_indore` (optional)
 - **Response 200:** `[{ "id": "vil_sanwer", "name": "Sanwer", "districtId": "dis_indore", "lat": 22.97, "lng": 75.83 }]`
 
 #### GET /api/villages/distance
