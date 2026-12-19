@@ -224,6 +224,11 @@ async function main() {
   await prisma.farmer.createMany({ data: farmerSpecs, skipDuplicates: true });
   const persistedFarmers = await prisma.farmer.findMany({ where: { phone: { in: farmerSpecs.map((farmer) => farmer.phone) } } });
   const farmerByPhone = new Map(persistedFarmers.map((farmer) => [farmer.phone, farmer]));
+  // Every demo farmer can log in to the farmer app with password demo123.
+  await prisma.farmerLogin.createMany({
+    data: persistedFarmers.map((farmer) => ({ farmerId: farmer.id, passwordHash })),
+    skipDuplicates: true,
+  });
 
   const fieldSpecs = farmerSpecs.map((spec, index) => {
     const village = villageById.get(spec.villageId)!;

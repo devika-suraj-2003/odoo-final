@@ -1,0 +1,155 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { addDays, format, parseISO } from 'date-fns'
+import { CalendarDays, CheckCircle2, CloudRain, Loader2, MessageSquareText, Tractor, User } from 'lucide-react'
+import { toApiError } from '@/api/api'
+import { farmerApi, type Quote } from '@/api/farmerApi'
+import { MachineIcon } from '@/components/MachineIcon'
+import { PageHeader } from '@/components/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { useT } from '@/i18n/I18nProvider'
+import { formatRupees } from '@/lib/units'
+import { cn } from '@/lib/utils'
+import type { Booking, MachineType } from '@/types'
+
+const TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <Card className="gap-4 p-5">
+      <h2 className="flex items-center gap-3 font-semibold">
+        <span className="grid size-7 place-items-center rounded-full bg-green-100 text-sm text-green-800">{n}</span>{title}
+      </h2>
+      {children}
+    </Card>
+  )
+}
+
+export function KisanBook() {
+  const { t } = useT()
+  const qc = useQueryClient()
+  const me = useQuery({ queryKey: ['kisan-me'], queryFn: farmerApi.me })
+  const [type, setType] = useState<MachineType | null>(null)
+  const [fieldId, setFieldId] = useState<string | null>(null)
+  const [date, setDate] = useState(format(addDays(new Date(), 1), 'yyyy-MM-dd'))
+  const [done, setDone] = useState<Booking | null>(null)
+
+  const fields = me.data?.fields ?? []
+  const field = fieldId ?? (fields.length === 1 ? fields[0].id : null)
+  const quote = useQuery({
+    queryKey: ['kisan-quote', type, field, date],
+    queryFn: () => farmerApi.quote(type!, field!, date),
+    enabled: Boolean(type && field && date),
+  })
+  const book = useMutation({
+    mutationFn: (q: Quote) => farmerApi.book(q.machineType, q.fieldId, q.waitsForRain ? null : q.slot!.start),
+    onSuccess: (rows) => {
+      setDone(rows[0])
+      qc.invalidateQueries({ queryKey: ['kisan-bookings'] })
+    },
+  })
+
+  if (done) {
+    return (
+      <Card className="mx-auto max-w-lg gap-4 p-8 text-center">
+        <CheckCircle2 className="mx-auto size-16 text-green-600" />
+        <h1 className="text-2xl font-semibold">{t('kisan.booked')}</h1>
+        <div className="text-5xl font-bold tabular-nums text-primary">#{done.token}</div>
+        <p className="text-muted-foreground">
+          {t(`machine.${done.machineType}`)} · {done.start ? format(parseISO(done.start), 'EEEE d MMM, h:mm a') : t('kisan.rainWait')}
+        </p>
+        <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><MessageSquareText className="size-4" /> {t('kisan.smsSent')}</p>
+        <div className="flex justify-center gap-2 pt-2">
+          <Button asChild><Link to="/kisan/bookings">{t('kisan.seeBookings')}</Link></Button>
+          <Button variant="outline" onClick={() => { setDone(null); setType(null); book.reset() }}>{t('kisan.bookAnother')}</Button>
+        </div>
+      </Card>
+    )
+  }
+
+  const q = quote.data
+  const chosenField = fields.find((f) => f.id === field)
+  return (
+    <div className="space-y-6">
+      <PageHeader title={t('kisan.bookTitle')} description={t('kisan.bookSub')} />
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="space-y-6">
+          <Step n={1} title={t('kisan.whichMachine')}>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {TYPES.map((ty) => (
+                <button key={ty} type="button" onClick={() => setType(ty)}
+                  className={cn('flex flex-col items-center gap-2 rounded-xl border bg-card p-4 text-sm font-medium transition-colors', type === ty ? 'border-primary bg-primary/5 ring-2 ring-primary' : 'hover:bg-muted/50')}>
+                  <MachineIcon type={ty} className="size-11" />
+                  {t(`machine.${ty}`)}
+                </button>
+              ))}
+            </div>
+          </Step>
+
+          <Step n={2} title={t('kisan.whichField')}>
+            {fields.length === 0 && me.data && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{t('kisan.noFields')}</p>}
+            <div className="grid gap-3 md:grid-cols-2">
+              {fields.map((f) => (
+                <button key={f.id} type="button" onClick={() => setFieldId(f.id)}
+                  className={cn('rounded-xl border bg-card p-4 text-left text-sm', field === f.id ? 'border-primary bg-primary/5 ring-2 ring-primary' : 'hover:bg-muted/50')}>
+                  <div className="font-medium">{f.name}</div>
+                  <div className="text-muted-foreground">{f.villageName} · {f.acres} {t('kisan.acres')} · {t(`crop.${f.crop}`)}</div>
+                </button>
+              ))}
+            </div>
+          </Step>
+
+          <Step n={3} title={t('kisan.whichDay')}>
+            <Input type="date" className="h-11 max-w-xs" min={format(new Date(), 'yyyy-MM-dd')} value={date} onChange={(e) => setDate(e.target.value)} aria-label={t('kisan.whichDay')} />
+          </Step>
+        </div>
+
+        <Card className="gap-4 p-5 lg:sticky lg:top-24">
+          <h2 className="font-semibold">{t('kisan.summary')}</h2>
+          <dl className="space-y-2 text-sm">
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{t('kisan.machine')}</dt><dd className="font-medium">{type ? t(`machine.${type}`) : '-'}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{t('kisan.field')}</dt><dd className="font-medium">{chosenField ? `${chosenField.name} · ${chosenField.acres} ${t('kisan.acres')}` : '-'}</dd></div>
+          </dl>
+          {!(type && field) && <p className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">{t('kisan.pickFirst')}</p>}
+          {type && field && quote.isLoading && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {t('kisan.checking')}</div>}
+          {quote.error && <p className="text-sm text-destructive">{toApiError(quote.error).error}</p>}
+          {q && type && field && (
+            <>
+              <div className="border-t pt-4">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm text-muted-foreground">{t('kisan.price')}</span>
+                  <span className="text-3xl font-semibold">{formatRupees(q.total)}</span>
+                </div>
+                <div className="mt-1 text-sm text-muted-foreground">
+                  {formatRupees(q.rate)} / {q.unit === 'HOUR' ? t('kisan.hour') : t('kisan.acre')} × {q.estQty}
+                  {q.groupRate && <span className="ml-2 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">{t('kisan.groupRate')}</span>}
+                </div>
+              </div>
+              <div className="border-t pt-4">
+                {q.waitsForRain ? (
+                  <p className="flex gap-2 text-sm"><CloudRain className="size-5 shrink-0 text-sky-600" /> {t('kisan.rainExplain')}</p>
+                ) : q.slot ? (
+                  <div className="space-y-1.5 text-sm">
+                    <div className="flex items-center gap-2 text-base font-semibold"><CalendarDays className="size-5 text-primary" /> {format(parseISO(q.slot.start), 'EEEE d MMM, h:mm a')}</div>
+                    {q.slot.machine && <div className="flex items-center gap-2 text-muted-foreground"><Tractor className="size-4" /> {q.slot.machine.name}{q.slot.tractor ? ` + ${q.slot.tractor.name}` : ''}</div>}
+                    {q.slot.operator && <div className="flex items-center gap-2 text-muted-foreground"><User className="size-4" /> {t('kisan.operator', { name: q.slot.operator.name })}</div>}
+                    {format(parseISO(q.slot.start), 'yyyy-MM-dd') !== date && <p className="text-xs text-amber-700">{t('kisan.dayFull')}</p>}
+                  </div>
+                ) : (
+                  <p className="text-sm text-amber-800">{q.noSlot ?? t('kisan.nothingFree')}</p>
+                )}
+              </div>
+              {book.error && <p className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{toApiError(book.error).error}</p>}
+              <Button className="h-12 text-base" disabled={book.isPending || (!q.slot && !q.waitsForRain)} onClick={() => book.mutate(q)}>
+                {book.isPending && <Loader2 className="animate-spin" />} {t('kisan.confirm')}
+              </Button>
+            </>
+          )}
+        </Card>
+      </div>
+    </div>
+  )
+}

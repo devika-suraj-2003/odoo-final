@@ -9,6 +9,7 @@ import { authRouter } from "./routes/auth";
 import { bookingsRouter } from "./routes/bookings";
 import { dashboardRouter } from "./routes/dashboard";
 import { dieselRouter } from "./routes/diesel";
+import { farmerAppRouter } from "./routes/farmerApp";
 import { farmersRouter } from "./routes/farmers";
 import { financeRouter } from "./routes/finance";
 import { jobsRouter } from "./routes/jobs";
@@ -54,6 +55,8 @@ app.use("/api", [
   payrollRouter,
   financeRouter,
   dashboardRouter,
+  // Farmer app
+  farmerAppRouter,
 ]);
 
 app.use("/api", () => {

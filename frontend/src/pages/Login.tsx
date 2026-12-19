@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { useState } from 'react'
-import { Award, Camera, CloudRain, Crown, PhoneIncoming, Volume2, Loader2, ShieldCheck, Tractor, UserCog, Wrench } from 'lucide-react'
+import { Award, Camera, CloudRain, Crown, PhoneIncoming, Volume2, Loader2, ShieldCheck, Sprout, Tractor, UserCog, Wrench } from 'lucide-react'
 import { demoAccounts, live, SIGNUP_OPEN, toApiError, USE_MOCK } from '@/api/api'
 import { HOME_BY_ROLE, useAuth } from '@/auth/AuthContext'
 import { LanguageMenu } from '@/components/LanguageMenu'
@@ -166,6 +166,12 @@ export function Login() {
                   {busy && <Loader2 className="animate-spin" />} {t('login.submit')}
                 </Button>
               </form>
+
+              {/* Farmers have their own app and login */}
+              <Link to="/kisan/login" className="mt-4 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-3.5 text-sm text-green-900 transition-colors hover:bg-green-100">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-green-700"><Sprout className="size-5" /></span>
+                <span className="flex-1"><span className="block font-semibold">{t('kisan.iAmFarmer')}</span><span className="text-xs text-green-800/80">{t('kisan.iAmFarmerSub')}</span></span>
+              </Link>
 
               <div className="mt-8">
                 <div className="mb-3 flex items-center gap-3 text-xs text-muted-foreground">

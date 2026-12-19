@@ -252,6 +252,16 @@ model Farmer {
   reminders     Reminder[]
   toolRentals   ToolRental[]
   messages      Message[]
+  login         FarmerLogin?
+}
+
+// Farmer app password. Its own table, so farmer lists and profiles can never send the hash.
+model FarmerLogin {
+  farmerId     String   @id
+  passwordHash String
+  updatedAt    DateTime @updatedAt
+
+  farmer Farmer @relation(fields: [farmerId], references: [id], onDelete: Cascade)
 }
 
 // Create the leader as a Farmer first, then the group, then set groupId on its members.

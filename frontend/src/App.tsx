@@ -33,6 +33,12 @@ import { Dashboard } from '@/pages/owner/Dashboard'
 import { Emi } from '@/pages/owner/Emi'
 import { Demand } from '@/pages/owner/Demand'
 import { VillageMap } from '@/pages/owner/VillageMap'
+import { KisanBook } from '@/pages/kisan/KisanBook'
+import { KisanBookings } from '@/pages/kisan/KisanBookings'
+import { KisanHome } from '@/pages/kisan/KisanHome'
+import { KisanLogin } from '@/pages/kisan/KisanLogin'
+import { KisanPassword } from '@/pages/kisan/KisanPassword'
+import { KisanShell } from '@/pages/kisan/KisanShell'
 import { Payroll } from '@/pages/owner/Payroll'
 import { Messages } from '@/pages/owner/Messages'
 import { SettingsPage } from '@/pages/owner/SettingsPage'
@@ -98,6 +104,15 @@ export default function App() {
       <Route path="/queue" element={<PublicQueue />} />
       <Route path="/bill/:token" element={<PublicBill />} />
       <Route path="/f/:token" element={<Passbook />} />
+
+      {/* Farmer app: its own login, never the staff screens */}
+      <Route path="/kisan/login" element={<KisanLogin />} />
+      <Route element={<KisanShell />}>
+        <Route path="/kisan" element={<KisanHome />} />
+        <Route path="/kisan/book" element={<KisanBook />} />
+        <Route path="/kisan/bookings" element={<KisanBookings />} />
+        <Route path="/kisan/password" element={<KisanPassword />} />
+      </Route>
 
       <Route element={<RequireRole roles={['OWNER', 'MANAGER', 'MECHANIC']}><AppShell /></RequireRole>}>
         {desk.map((r) => (

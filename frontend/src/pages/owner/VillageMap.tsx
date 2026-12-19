@@ -36,7 +36,7 @@ function km(a: Point, b: Point) {
   return Math.sqrt(dx * dx + dy * dy)
 }
 
-interface Spot extends Point { name: string; jobs: Booking[]; acres: number }
+interface Spot extends Point { id: Village['id']; name: string; jobs: Booking[]; acres: number }
 interface Trip { type: MachineType; stops: Spot[]; jobs: Booking[]; acres: number; hours: number; tripKm: number; savedKm: number }
 
 const acresOf = (b: Booking) => (b.unit === 'ACRE' ? Number(b.estQty) : Number(b.fieldAcres ?? 0))
@@ -102,13 +102,14 @@ function MapView({ villages, bookings, machines }: { villages: Village[]; bookin
 
   const places = useMemo(() => villages.flatMap((v) => {
     const at = v.lat != null && v.lng != null ? { lat: v.lat, lng: v.lng } : FALLBACK[v.name] ? { lat: FALLBACK[v.name][0], lng: FALLBACK[v.name][1] } : null
-    return at ? [{ name: v.name, ...at }] : []
+    return at ? [{ id: v.id, name: v.name, ...at }] : []
   }), [villages])
 
   const waiting = bookings.filter((b) => WAITING.includes(b.status))
   const shown = waiting.filter((b) => type === 'ALL' || b.machineType === type)
   const spots: Spot[] = places.map((p) => {
-    const jobs = waiting.filter((b) => b.villageName === p.name)
+    // Match by village id: two villages can share a name.
+    const jobs = waiting.filter((b) => (b.villageId != null ? b.villageId === p.id : b.villageName === p.name))
     return { ...p, jobs, acres: jobs.reduce((s, j) => s + acresOf(j), 0) }
   })
   const visible = spots.map((s) => {
@@ -160,13 +161,13 @@ function MapView({ villages, bookings, machines }: { villages: Village[]; bookin
             {visible.map((s) => {
               const { x, y } = xy(s)
               const share = s.jobs.length / maxJobs
-              const onTrip = trip?.stops.some((st) => st.name === s.name)
+              const onTrip = trip?.stops.some((st) => st.id === s.id)
               return (
-                <g key={s.name}>
+                <g key={s.id}>
                   {s.jobs.length > 0 && <circle cx={x} cy={y} r={10 + share * 18} className={cn(share > 0.66 ? 'fill-red-500/35' : share > 0.33 ? 'fill-orange-400/35' : 'fill-amber-300/45')} />}
                   <circle cx={x} cy={y} r={s.jobs.length ? 5 : 3} className={cn(onTrip ? 'fill-primary' : s.jobs.length ? 'fill-red-700' : 'fill-muted-foreground/40')} />
                   {(s.jobs.length > 0 || onTrip) && (
-                    <text x={x + 9} y={y - 8} className="fill-foreground text-[13px] font-medium" paintOrder="stroke" stroke="white" strokeWidth={3}>{s.name} · {s.jobs.length}</text>
+                    <text x={x > W - 140 ? x - 9 : x + 9} y={y - 8} textAnchor={x > W - 140 ? 'end' : 'start'} className="fill-foreground text-[13px] font-medium" paintOrder="stroke" stroke="white" strokeWidth={3}>{s.name} · {s.jobs.length}</text>
                   )}
                 </g>
               )
@@ -198,7 +199,7 @@ function MapView({ villages, bookings, machines }: { villages: Village[]; bookin
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                   <span className="text-muted-foreground">{t('vmap.yard')}</span>
                   {tr.stops.map((s) => (
-                    <span key={s.name} className="flex items-center gap-1"><ArrowRight className="size-3 text-muted-foreground" />{s.name} ({s.jobs.filter((j) => j.machineType === tr.type).length})</span>
+                    <span key={s.id} className="flex items-center gap-1"><ArrowRight className="size-3 text-muted-foreground" />{s.name} ({s.jobs.filter((j) => j.machineType === tr.type).length})</span>
                   ))}
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
@@ -224,7 +225,7 @@ function MapView({ villages, bookings, machines }: { villages: Village[]; bookin
           <div className="flex items-center gap-2 font-semibold"><MapPin className="size-5 text-red-600" /> {t('vmap.hotTitle')}</div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {hot.slice(0, 8).map((s) => (
-              <div key={s.name} className="rounded-lg bg-muted/50 p-3 text-sm">
+              <div key={s.id} className="rounded-lg bg-muted/50 p-3 text-sm">
                 <div className="font-medium">{s.name}</div>
                 <div className="text-xs text-muted-foreground">{t('vmap.hotLine', { n: String(s.jobs.length), acres: String(Math.round(s.acres * 10) / 10), km: String(Math.round(km(YARD, s) * ROAD)) })}</div>
               </div>

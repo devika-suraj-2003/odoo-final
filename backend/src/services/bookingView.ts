@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 
 export const bookingInclude = {
   farmer: { select: { name: true, phone: true } },
-  field: { select: { name: true, acres: true, village: { select: { name: true } } } },
+  field: { select: { name: true, acres: true, village: { select: { id: true, name: true } } } },
   machine: { select: { name: true } },
   tractor: { select: { name: true } },
   operator: { select: { name: true } },
@@ -18,6 +18,7 @@ export function toBooking({ farmer, field, machine, tractor, operator, job, ...b
     ...booking,
     farmerName: farmer.name,
     farmerPhone: farmer.phone,
+    villageId: field.village.id,
     villageName: field.village.name,
     fieldName: field.name,
     fieldAcres: field.acres,
