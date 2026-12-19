@@ -20,6 +20,13 @@ export const NEXT_FREE_DAYS = 7;
 /** Used when two villages have no VillageDistance row, so a missing row never means "no travel". */
 export const DEFAULT_TRAVEL_MINUTES = 60;
 
+/** A job bill is due this long after the farmer confirmed the job. */
+export const PAYMENT_DAYS = 30;
+
+/** Small tools: the same for every type. */
+export const TOOL_RATE = 300;
+export const TOOL_DEPOSIT = 1000;
+
 /** Wrong codes before the farmer has to confirm on the operator's screen. */
 export const OTP_TRIES = 3;
 

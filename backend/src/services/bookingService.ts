@@ -168,7 +168,7 @@ export async function lockTokens(tx: Db, series: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`token:${series}`}))`;
 }
 
-async function nextToken(tx: Db, machineType: MachineType, season: Season) {
+export async function nextToken(tx: Db, machineType: MachineType, season: Season) {
   await lockTokens(tx, `${machineType}:${season}`);
   const { _max } = await tx.booking.aggregate({ where: { machineType, season }, _max: { token: true } });
   return Math.max(_max.token ?? 0, 0) + 1;

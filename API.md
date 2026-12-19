@@ -94,6 +94,8 @@ Password for all four: `demo123`
 
 So **balance = CHARGE + LATE_FEE - PAYMENT**, and for each returned tool DEPOSIT = DAMAGE + REFUND. The balance is never stored. `refType` is `Job` or `ToolRental`.
 
+A job charge is due 30 days after the farmer confirms the work.
+
 AFTER_MANDI is a promise, not money: it adds no row, and sets `method` and `dueDate` on the open charges. When the money arrives, record it as CASH or UPI.
 
 ### Message events
@@ -133,7 +135,7 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 | `services/bookingView` | `bookingInclude` and `toBooking(row)` build the `Booking` shape |
 | `services/photoService` | `storePhoto(photo)` saves a data URL and returns the `/uploads/...` path. Check the input with `photo` from `lib/schemas` |
 | `lib/schemas`, `lib/time` | zod pieces (`phone`, `id`, `time`, `photo`, `paging`); `istDay(at?)`, `istDate("2026-06-20")` |
-| `messages/format` | `machineLabel[type]`, `dateText(at)` and `timeText(at)` for {machine}, {date} and {time}. A value can be `{ hi, en }` when the two languages differ |
+| `messages/format` | `machineLabel[type]`, `dateText(at)` and `timeText(at)` for {machine}, {date} and {time}, `rupees(amount)`, `billLink(token)`. A value can be `{ hi, en }` when the two languages differ |
 | `services/strawReaperService` | `onHarvestDone(job, tx?)` |
 
 - Write full paths in your router: `ledgerRouter.get("/khata", requireAuth, ...)`.

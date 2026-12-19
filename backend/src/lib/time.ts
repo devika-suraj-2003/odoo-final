@@ -39,3 +39,11 @@ export function monsoonStart(at = new Date()) {
   const year = ist(at).getUTCFullYear() - (istMonth(at) < 6 ? 1 : 0);
   return new Date(Date.UTC(year, 5, 1) - IST_OFFSET);
 }
+
+/** Monday to Sunday (IST) around `at`. The end is exclusive. */
+export function istWeek(at = new Date()) {
+  const today = istDay(at).start;
+  const sinceMonday = (ist(at).getUTCDay() + 6) % 7;
+  const start = new Date(today.getTime() - sinceMonday * DAY);
+  return { start, end: new Date(start.getTime() + 7 * DAY) };
+}

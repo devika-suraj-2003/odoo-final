@@ -15,6 +15,13 @@ export const machineLabel: Record<MachineType, Translated> = {
   STRAW_REAPER: { hi: "स्ट्रॉ रीपर", en: "straw reaper" },
 };
 
+/** "2,700" */
+export const rupees = (amount: number) => amount.toLocaleString("en-IN");
+
+/** The farmer's public bill page. */
+export const billLink = (billToken: string) =>
+  `${process.env.APP_URL || process.env.CORS_ORIGIN || "http://localhost:5173"}/bill/${billToken}`;
+
 /** "20/6" */
 export function dateText(at: Date) {
   const { day, month } = istParts(at);

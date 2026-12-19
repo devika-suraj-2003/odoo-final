@@ -2,12 +2,12 @@
 // A phone without signal sends its actions later, sometimes twice, so start, end and confirm are safe to repeat.
 import { randomInt } from "node:crypto";
 import { Prisma, type StuckPaidBy } from "@prisma/client";
-import { ACRES_WARNING, OTP_TRIES } from "../lib/config";
+import { ACRES_WARNING, OTP_TRIES, PAYMENT_DAYS } from "../lib/config";
 import { HttpError } from "../lib/errors";
 import { prisma, type Db } from "../lib/prisma";
-import { istDate, istDay } from "../lib/time";
+import { DAY, istDate, istDay } from "../lib/time";
 import type { AuthUser } from "../middleware/auth";
-import { dateText, machineLabel } from "../messages/format";
+import { billLink, dateText, machineLabel, rupees } from "../messages/format";
 import { inTransaction } from "./bookingService";
 import { bookingInclude, toBooking } from "./bookingView";
 import { lockRows } from "./calendar";
@@ -108,9 +108,6 @@ function chargeNote(row: JobRow, bill: ReturnType<typeof billOf>) {
   if (bill.stuckMinutes) parts.push(`stuck ${bill.stuckMinutes} min, ${bill.stuckPaidBy === "DHARTI" ? "Dharti" : "farmer"} pays`);
   return parts.join(", ");
 }
-
-const billLink = (token: string) =>
-  `${process.env.APP_URL || process.env.CORS_ORIGIN || "http://localhost:5173"}/bill/${token}`;
 
 // ---------- Used by the routes ----------
 
@@ -299,7 +296,8 @@ export async function confirmJob(id: string, input: ConfirmInput, user: AuthUser
     const bill = billOf(row);
     // Nothing to charge when Dharti pays for a job that was stuck the whole time.
     if (bill.amount > 0) {
-      const charge = { farmerId: row.farmerId, amount: bill.amount, note: chargeNote(row, bill) };
+      const dueDate = new Date(saved.confirmedAt!.getTime() + PAYMENT_DAYS * DAY);
+      const charge = { farmerId: row.farmerId, amount: bill.amount, note: chargeNote(row, bill), dueDate };
       await ledgerService.charge({ ...charge, refType: "Job", refId: job.id }, tx);
     }
     for (const machineId of [row.machineId, row.tractorId]) {
@@ -307,7 +305,7 @@ export async function confirmJob(id: string, input: ConfirmInput, user: AuthUser
     }
     if (row.machineType === "HARVESTER") await strawReaperService.onHarvestDone(saved, tx);
 
-    const amount = bill.amount.toLocaleString("en-IN");
+    const amount = rupees(bill.amount);
     await messageService.create(row.farmerId, "BILL_READY", { amount, link: billLink(row.farmer.billToken) }, tx);
     return withBill(await tx.booking.findUniqueOrThrow({ where: { id }, include: jobInclude }));
   });
