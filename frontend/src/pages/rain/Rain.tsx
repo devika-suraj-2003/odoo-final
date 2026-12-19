@@ -74,7 +74,7 @@ export function Rain() {
                         <div key={e.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
                           <CloudRain className="size-4 text-sky-600" />
                           <span className="flex-1">{name(e.districtId)} · <b>+{e.mm} mm</b></span>
-                          <span className="text-muted-foreground">{e.by} · {format(new Date(e.at), 'd MMM, h:mm a')}</span>
+                          <span className="text-muted-foreground">{e.by && `${e.by} · `}{format(new Date(e.at), 'd MMM, h:mm a')}</span>
                         </div>
                       ))}
                     </div>

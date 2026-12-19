@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isSameDay, format } from 'date-fns'
 import { CheckCircle2, CloudRain, ExternalLink, Play } from 'lucide-react'
-import { api } from '@/api/api'
+import { api, live } from '@/api/api'
 import { Logo } from '@/components/Logo'
 import { MachineIcon } from '@/components/MachineIcon'
 import { PageHeader } from '@/components/PageHeader'
@@ -49,12 +49,12 @@ export function QueueManage() {
         <Card className="gap-0 divide-y py-0">
           <div className="px-5 py-3 font-semibold">{t('q.working')} ({working.length})</div>
           {working.length === 0 && <p className="px-5 py-4 text-sm text-muted-foreground">{t('q.none')}</p>}
-          {working.map((b) => row(b, <Button size="sm" variant="outline" onClick={() => set.mutate({ id: b.id, s: 'DONE' })}><CheckCircle2 /> {t('q.markDone')}</Button>))}
+          {working.map((b) => row(b, live('bookings') ? undefined : <Button size="sm" variant="outline" onClick={() => set.mutate({ id: b.id, s: 'DONE' })}><CheckCircle2 /> {t('q.markDone')}</Button>))}
         </Card>
         <Card className="gap-0 divide-y py-0">
           <div className="px-5 py-3 font-semibold">{t('q.next')} ({next.length})</div>
           {next.length === 0 && <p className="px-5 py-4 text-sm text-muted-foreground">{t('q.none')}</p>}
-          {next.map((b) => row(b, <Button size="sm" onClick={() => set.mutate({ id: b.id, s: 'IN_PROGRESS' })}><Play /> {t('q.start')}</Button>))}
+          {next.map((b) => row(b, live('bookings') ? <span className="text-xs text-muted-foreground">{t('q.onPhone')}</span> : <Button size="sm" onClick={() => set.mutate({ id: b.id, s: 'IN_PROGRESS' })}><Play /> {t('q.start')}</Button>))}
         </Card>
       </div>
       <div className="mt-4 flex flex-wrap gap-5 text-sm text-muted-foreground">

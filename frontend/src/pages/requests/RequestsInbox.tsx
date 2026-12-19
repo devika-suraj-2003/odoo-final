@@ -124,7 +124,7 @@ export function RequestsInbox() {
                           <Button variant="outline" size="sm" onClick={() => update.mutate({ id: r.id, patch: { status: 'CALLED_BACK' } })}><Check /> {t('req.calledBack')}</Button>
                         )}
                         <Button size="sm" asChild onClick={() => update.mutate({ id: r.id, patch: { status: 'BOOKED' } })}>
-                          <Link to={r.farmerId ? `/bookings/new?farmer=${r.farmerId}` : `/bookings/new?phone=${r.phone}`}>{t('req.convert')}</Link>
+                          <Link to={`/bookings/new?${r.farmerId ? `farmer=${r.farmerId}` : `phone=${r.phone}`}&request=${r.id}`}>{t('req.convert')}</Link>
                         </Button>
                         <Button variant="ghost" size="icon" aria-label={t('req.close')} onClick={() => setClosing(r)}><X /></Button>
                       </div>

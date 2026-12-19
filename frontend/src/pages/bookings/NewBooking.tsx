@@ -30,6 +30,7 @@ export function NewBooking() {
   const { t } = useT()
   const [params] = useSearchParams()
   const paramFarmer = toId(params.get('farmer')) ?? null
+  const requestId = toId(params.get('request')) ?? null
   const [phone, setPhone] = useState(params.get('phone') ?? '')
   const [wholeGroup, setWholeGroup] = useState(false)
   const [picked, setPicked] = useState<Set<Id>>(new Set())
@@ -89,7 +90,7 @@ export function NewBooking() {
     lines: lines.map((l) => ({ farmerId: l.farmer.id, fieldId: l.field.id, qty: qtyFor(l) })),
     machineType: type, unit, rate,
     machineId: toId(machineId) ?? null, tractorId: needsTractor ? toId(tractorId) ?? null : null, operatorId: toId(operatorId) ?? null,
-    start: startIso, priceOverrideReason: override ? reason.trim() || null : null, groupId: wholeGroup ? group?.id : null,
+    start: startIso, priceOverrideReason: override ? reason.trim() || null : null, groupId: wholeGroup ? group?.id : null, requestId,
   }
   const canCheck = when === 'time' && lines.length > 0 && !!input.machineId && !!startIso
   const clashQ = useQuery({ queryKey: ['clash', input], queryFn: () => api.bookings.check(input), enabled: canCheck, placeholderData: keepPreviousData })
@@ -339,11 +340,19 @@ export function NewBooking() {
           {clash && (
             <div className="mx-5 mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
               <div className="flex items-start gap-2 font-medium"><AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                {t('nb.clash', { name: clash.name, token: String(clash.token), from: format(new Date(clash.start), 'h:mm a'), to: format(new Date(clash.end), 'h:mm a') })}
+                {clash.what === 'status'
+                  ? t('nb.clashBroken', { name: clash.name })
+                  : clash.what === 'leave'
+                    ? t('nb.clashLeave', { name: clash.name, from: format(new Date(clash.start!), 'd MMM h:mm a'), to: format(new Date(clash.end!), 'd MMM h:mm a') })
+                    : t('nb.clash', { name: clash.name, token: String(clash.token ?? '—'), from: clash.start ? format(new Date(clash.start), 'h:mm a') : '—', to: clash.end ? format(new Date(clash.end), 'h:mm a') : '—' })}
               </div>
-              <Button size="sm" variant="outline" className="mt-2 border-red-200 bg-white" onClick={() => { const d = new Date(clash.nextFree); setDate(format(d, 'yyyy-MM-dd')); setTime(format(d, 'HH:mm')) }}>
-                {t('nb.useNextFree', { time: format(new Date(clash.nextFree), 'h:mm a') })}
-              </Button>
+              {clash.nextFree ? (
+                <Button size="sm" variant="outline" className="mt-2 border-red-200 bg-white" onClick={() => { const d = new Date(clash.nextFree!); setDate(format(d, 'yyyy-MM-dd')); setTime(format(d, 'HH:mm')) }}>
+                  {t('nb.useNextFree', { time: format(new Date(clash.nextFree), 'd MMM h:mm a') })}
+                </Button>
+              ) : (
+                <p className="mt-2">{t('nb.noFreeWeek')}</p>
+              )}
             </div>
           )}
           {!clash && canCheck && clashQ.data === null && (

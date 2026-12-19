@@ -670,5 +670,21 @@
   "act.speak": "बोलकर बुकिंग",
   "act.speakHint": "हिंदी में बोलें",
   "act.reqHint": "वापस कॉल करनी है",
-  "act.rainHint": "आज की बारिश लिखें"
+  "act.rainHint": "आज की बारिश लिखें",
+  "nb.clashBroken": "{name} अभी खराब है या सर्विस में है।",
+  "nb.clashLeave": "{name} {from} से {to} तक छुट्टी पर हैं।",
+  "nb.noFreeWeek": "अगले 7 दिन कुछ खाली नहीं। दूसरी मशीन या ऑपरेटर चुनें।",
+  "op.meterStart": "अभी मीटर रीडिंग (इंजन घंटे)",
+  "op.meterEnd": "अभी मीटर रीडिंग (इंजन घंटे)",
+  "op.errMeter": "मीटर रीडिंग डालें",
+  "op.errMeterLow": "शुरू की रीडिंग ({start}) से ज़्यादा होनी चाहिए",
+  "op.acresDone": "कितने एकड़ हुए",
+  "op.hoursFromMeter": "मीटर पर {hours} घंटे",
+  "op.sendCode": "किसान को कोड भेजें",
+  "op.codeSent": "{name} को कोड भेजा। उनसे कोड पूछें।",
+  "op.demoCode": "डेमो कोड: {code}",
+  "op.resend": "रीडिंग बदलें",
+  "op.billPreview": "बिल: {amount}",
+  "q.onPhone": "ऑपरेटर फ़ोन से शुरू करेगा",
+  "op.trailMeter": "मीटर {from} → {to}: {qty} घंटे (बुक {est})"
 }
