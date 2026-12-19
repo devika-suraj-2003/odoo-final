@@ -72,7 +72,7 @@ export function KisanHome() {
               {m.fields.map((f) => (
                 <div key={f.id} className="flex justify-between gap-2 text-sm">
                   <span>{f.name} · {f.villageName}</span>
-                  <span className="text-muted-foreground">{f.acres} {t('kisan.acres')} · {t(`crop.${f.crop}`)}</span>
+                  <span className="text-muted-foreground">{f.acres} {t('kisan.acres')} · {f.crop === 'OTHER' && f.cropName ? f.cropName : t(`crop.${f.crop}`)}</span>
                 </div>
               ))}
             </Card>

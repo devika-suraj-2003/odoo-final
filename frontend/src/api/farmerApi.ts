@@ -24,6 +24,8 @@ export interface FarmerField {
   name: string
   acres: number
   crop: 'SOYBEAN' | 'WHEAT' | 'OTHER'
+  /** The farmer's own crop name when crop is OTHER */
+  cropName?: string | null
   villageName: string
 }
 
@@ -63,7 +65,7 @@ export const farmerApi = {
   loginWithOtp: (phone: string, code: string) => data<FarmerSession>(http.post('/farmer/login/otp', { phone, code })),
   loginWithPassword: (phone: string, password: string) => data<FarmerSession>(http.post('/farmer/login', { phone, password })),
   villages: () => data<{ id: string; name: string }[]>(http.get('/farmer/villages')),
-  register: (input: { name: string; phone: string; villageId: string; password: string; acres: number; crop: FarmerField['crop'] }) =>
+  register: (input: { name: string; phone: string; villageId: string; password: string; acres: number; crop: FarmerField['crop']; cropName?: string }) =>
     data<FarmerSession>(http.post('/farmer/register', input)),
   setPassword: (password: string) => data<{ ok: true }>(http.post('/farmer/password', { password })),
   me: () => data<FarmerMe>(http.get('/farmer/me')),

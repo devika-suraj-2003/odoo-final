@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { toApiError } from '@/api/api'
 import { farmerApi } from '@/api/farmerApi'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { useT } from '@/i18n/I18nProvider'
 
@@ -42,11 +42,11 @@ export function KisanPassword() {
       <p className="text-sm text-muted-foreground">{t('kisan.setPasswordSub')}</p>
       <div className="space-y-1.5">
         <Label htmlFor="k-new">{t('kisan.newPassword')}</Label>
-        <Input id="k-new" type="password" autoComplete="new-password" className="h-12" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput id="k-new" autoComplete="new-password" className="h-12" value={password} onChange={(e) => setPassword(e.target.value)} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="k-confirm">{t('kisan.confirmPassword')}</Label>
-        <Input id="k-confirm" type="password" autoComplete="new-password" className="h-12" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        <PasswordInput id="k-confirm" autoComplete="new-password" className="h-12" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       </div>
       {error && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
       <Button type="submit" className="h-12 w-full text-base" disabled={busy}>{busy && <Loader2 className="animate-spin" />} {t('kisan.savePassword')}</Button>

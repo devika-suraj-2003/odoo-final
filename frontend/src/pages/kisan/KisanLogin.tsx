@@ -8,6 +8,7 @@ import { Logo } from '@/components/Logo'
 import { FarmScene3D } from '@/components/FarmScene3D'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useT } from '@/i18n/I18nProvider'
@@ -28,8 +29,10 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
   // Sign-up makes a farmer account only. Staff accounts are fixed and can't be created here
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [villages, setVillages] = useState<{ id: string; name: string }[]>([])
-  const [su, setSu] = useState({ name: '', villageId: '', acres: '', crop: 'WHEAT' as FarmerField['crop'], password: '' })
-  const signupOk = su.name.trim().length >= 2 && phoneOk && su.villageId && Number(su.acres) > 0 && su.password.length >= 6
+  const [su, setSu] = useState({ name: '', villageId: '', acres: '', crop: 'WHEAT' as FarmerField['crop'], cropName: '', password: '', confirm: '' })
+  const mismatch = su.confirm.length > 0 && su.confirm !== su.password
+  const cropOk = su.crop !== 'OTHER' || su.cropName.trim().length >= 2
+  const signupOk = su.name.trim().length >= 2 && phoneOk && su.villageId && Number(su.acres) > 0 && cropOk && su.password.length >= 6 && su.confirm === su.password
   useEffect(() => {
     if (mode === 'signup' && villages.length === 0) farmerApi.villages().then(setVillages).catch(() => setError(t('kisan.villagesFailed')))
   }, [mode, villages.length, t])
@@ -75,7 +78,7 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(() => farmerApi.loginWithPassword(phone, password), enter) }}>
               <div className="space-y-1.5">
                 <Label htmlFor="k-pass">{t('kisan.password')}</Label>
-                <Input id="k-pass" type="password" autoComplete="current-password" className="h-12" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <PasswordInput id="k-pass" autoComplete="current-password" className="h-12" value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
               <Button type="submit" className="h-12 w-full text-base" disabled={busy || !phoneOk || !password}>
                 {busy && <Loader2 className="animate-spin" />} {t('kisan.login')}
@@ -117,7 +120,7 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
       ) : (
         <form className="mt-4 space-y-4" noValidate onSubmit={(e) => {
           e.preventDefault()
-          run(() => farmerApi.register({ name: su.name.trim(), phone, villageId: su.villageId, password: su.password, acres: Number(su.acres), crop: su.crop }), enter)
+          run(() => farmerApi.register({ name: su.name.trim(), phone, villageId: su.villageId, password: su.password, acres: Number(su.acres), crop: su.crop, cropName: su.crop === 'OTHER' ? su.cropName.trim() : undefined }), enter)
         }}>
           <div className="space-y-1.5">
             <Label htmlFor="s-name">{t('kisan.name')}</Label>
@@ -142,9 +145,20 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
               </select>
             </div>
           </div>
+          {su.crop === 'OTHER' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="s-crop-name">{t('kisan.cropName')}</Label>
+              <Input id="s-crop-name" className="h-12" placeholder={t('kisan.cropNameHint')} value={su.cropName} onChange={(e) => setSu({ ...su, cropName: e.target.value })} />
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="s-pass">{t('kisan.choosePassword')}</Label>
-            <Input id="s-pass" type="password" autoComplete="new-password" className="h-12" value={su.password} onChange={(e) => setSu({ ...su, password: e.target.value })} />
+            <PasswordInput id="s-pass" autoComplete="new-password" className="h-12" value={su.password} onChange={(e) => setSu({ ...su, password: e.target.value })} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="s-confirm">{t('kisan.confirmPassword')}</Label>
+            <PasswordInput id="s-confirm" autoComplete="new-password" className="h-12" aria-invalid={mismatch} value={su.confirm} onChange={(e) => setSu({ ...su, confirm: e.target.value })} />
+            {mismatch && <p className="text-sm text-destructive">{t('kisan.mismatch')}</p>}
           </div>
           <Button type="submit" className="h-12 w-full text-base" disabled={busy || !signupOk}>
             {busy && <Loader2 className="animate-spin" />} {t('kisan.create')}

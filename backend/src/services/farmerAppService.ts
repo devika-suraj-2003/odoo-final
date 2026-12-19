@@ -84,9 +84,9 @@ export async function villages() {
   return rows.filter((v) => (seen.has(v.name) ? false : (seen.add(v.name), true)));
 }
 
-export type FarmerSignUp = { name: string; phone: string; villageId: string; password: string; acres: number; crop: "SOYBEAN" | "WHEAT" | "OTHER" };
+export type FarmerSignUp = { name: string; phone: string; villageId: string; password: string; acres: number; crop: "SOYBEAN" | "WHEAT" | "OTHER"; cropName?: string };
 
-export async function register({ name, phone, villageId, password, acres, crop }: FarmerSignUp) {
+export async function register({ name, phone, villageId, password, acres, crop, cropName }: FarmerSignUp) {
   const existing = await prisma.farmer.findUnique({ where: { phone }, select: { id: true } });
   if (existing) throw new HttpError(409, "This number is already registered. Log in, or use an SMS code if you forgot the password.", { phone: "duplicate" });
   const village = await prisma.village.findUnique({ where: { id: villageId }, select: { id: true, districtId: true } });
@@ -99,7 +99,7 @@ export async function register({ name, phone, villageId, password, acres, crop }
       villageId: village.id,
       login: { create: { passwordHash } },
       // A first field, so the farmer can book straight away
-      fields: { create: { name: "My field", villageId: village.id, districtId: village.districtId, acres, enteredValue: acres, enteredUnit: "ACRE", crop } },
+      fields: { create: { name: "My field", villageId: village.id, districtId: village.districtId, acres, enteredValue: acres, enteredUnit: "ACRE", crop, cropName: crop === "OTHER" ? cropName : null } },
     },
     select: loginFarmer,
   });

@@ -796,7 +796,7 @@
   "kisan.setPassword": "अपना पासवर्ड बनाएं",
   "kisan.setPasswordSub": "अगली बार SMS का इंतज़ार किए बिना फ़ोन और इस पासवर्ड से लॉगिन करें।",
   "kisan.newPassword": "नया पासवर्ड",
-  "kisan.confirmPassword": "दोबारा लिखें",
+  "kisan.confirmPassword": "पासवर्ड दोबारा लिखें",
   "kisan.passShort": "कम से कम 6 अक्षर रखें",
   "kisan.passMismatch": "दोनों पासवर्ड एक जैसे नहीं हैं",
   "kisan.passSaved": "पासवर्ड सेव हुआ",
@@ -876,5 +876,10 @@
   "share.noDues": "कोई बकाया नहीं है।",
   "share.village": "गाँव",
   "share.owed": "बकाया",
-  "share.total": "कुल"
+  "share.total": "कुल",
+  "pw.show": "पासवर्ड दिखाएँ",
+  "pw.hide": "पासवर्ड छिपाएँ",
+  "kisan.mismatch": "दोनों पासवर्ड एक जैसे नहीं हैं",
+  "kisan.cropName": "कौन सी फ़सल?",
+  "kisan.cropNameHint": "जैसे: गन्ना, कपास, चना"
 }

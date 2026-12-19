@@ -297,6 +297,8 @@ model Field {
   enteredValue Decimal  @db.Decimal(10, 2)
   enteredUnit  AreaUnit
   crop         Crop
+  /// The farmer's own crop name when crop is OTHER, such as sugarcane
+  cropName     String?
   createdAt    DateTime @default(now())
 
   farmer   Farmer    @relation(fields: [farmerId], references: [id])

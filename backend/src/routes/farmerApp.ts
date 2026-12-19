@@ -36,8 +36,10 @@ const signUp = z
     password,
     acres: z.number().positive().max(500),
     crop: z.enum(["SOYBEAN", "WHEAT", "OTHER"]),
+    cropName: z.string().trim().min(2).max(40).optional(),
   })
-  .strict();
+  .strict()
+  .refine((b) => b.crop !== "OTHER" || b.cropName, { path: ["cropName"], message: "Write the crop name" });
 farmerAppRouter.post("/farmer/register", validate({ body: signUp }), async (req, res) => {
   res.status(201).json(await farmerApp.register(req.body));
 });

@@ -96,7 +96,7 @@ export function KisanBook() {
                 <button key={f.id} type="button" onClick={() => setFieldId(f.id)}
                   className={cn('rounded-xl border bg-card p-4 text-left text-sm', field === f.id ? 'border-primary bg-primary/5 ring-2 ring-primary' : 'hover:bg-muted/50')}>
                   <div className="font-medium">{f.name}</div>
-                  <div className="text-muted-foreground">{f.villageName} · {f.acres} {t('kisan.acres')} · {t(`crop.${f.crop}`)}</div>
+                  <div className="text-muted-foreground">{f.villageName} · {f.acres} {t('kisan.acres')} · {f.crop === 'OTHER' && f.cropName ? f.cropName : t(`crop.${f.crop}`)}</div>
                 </button>
               ))}
             </div>

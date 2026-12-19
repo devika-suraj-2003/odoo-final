@@ -12,6 +12,7 @@ import { PHONE_REGEX } from '@/lib/units'
 import type { Role } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Logo } from '@/components/Logo'
 import { FarmScene3D } from '@/components/FarmScene3D'
 import { Label } from '@/components/ui/label'
@@ -113,7 +114,7 @@ export function Login() {
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="in-pass">{t('login.password')}</Label>
-                      <Input id="in-pass" className="h-10" type="password" autoComplete="current-password" aria-invalid={!!inErr.password} {...signIn.register('password')} />
+                      <PasswordInput id="in-pass" className="h-10" autoComplete="current-password" aria-invalid={!!inErr.password} {...signIn.register('password')} />
                       <FieldError msg={inErr.password?.message} />
                     </div>
                     {serverError && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{serverError}</p>}

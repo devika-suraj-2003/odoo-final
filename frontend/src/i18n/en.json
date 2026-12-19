@@ -796,7 +796,7 @@
   "kisan.setPassword": "Set your password",
   "kisan.setPasswordSub": "Next time you can log in with your phone and this password, without waiting for an SMS.",
   "kisan.newPassword": "New password",
-  "kisan.confirmPassword": "Type it again",
+  "kisan.confirmPassword": "Type the password again",
   "kisan.passShort": "Use at least 6 characters",
   "kisan.passMismatch": "The two passwords are not the same",
   "kisan.passSaved": "Password saved",
@@ -876,5 +876,10 @@
   "share.noDues": "Nothing is owed.",
   "share.village": "Village",
   "share.owed": "Owed",
-  "share.total": "Total"
+  "share.total": "Total",
+  "pw.show": "Show password",
+  "pw.hide": "Hide password",
+  "kisan.mismatch": "The two passwords are not the same",
+  "kisan.cropName": "Which crop?",
+  "kisan.cropNameHint": "For example: sugarcane, cotton, chana"
 }
