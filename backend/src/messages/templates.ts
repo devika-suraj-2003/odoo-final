@@ -1,4 +1,4 @@
-// TODO Devika: replace the placeholder text. Keep the event names and the {placeholders}:
+// Hindi and English text for every farmer message. Keep the event names and the {placeholders}:
 // the list each event receives is in API.md, "Message events". {farmerName} is always available.
 // Use the same placeholders in hi and en.
 

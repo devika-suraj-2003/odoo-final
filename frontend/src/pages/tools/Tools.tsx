@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { AlertTriangle, Loader2, MessageCircle, Package, PackageCheck, Plus, Undo2, Wrench } from 'lucide-react'
 import { api, toApiError } from '@/api/api'
 import { FormField } from '@/components/FormField'
+import { PhotoInput } from '@/components/PhotoInput'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
 import { StatCard } from '@/components/StatCard'
@@ -116,24 +117,28 @@ function RentDialog({ open, onOpenChange, tools, preset }: { open: boolean; onOp
   const [toolId, setToolId] = useState('')
   const [phone, setPhone] = useState('')
   const [days, setDays] = useState(3)
+  const [condition, setCondition] = useState('')
+  const [photo, setPhoto] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const chosen = preset ? String(preset.id) : toolId
   const lookup = useQuery({ queryKey: ['farmer-phone', phone], queryFn: () => api.farmers.byPhone(phone), enabled: PHONE_REGEX.test(phone) })
   const rent = useMutation({
-    mutationFn: () => api.tools.rent({ toolId: toId(chosen)!, farmerId: lookup.data!.id, days }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['tools'] }); toast.success(t('tools.rented', { name: lookup.data!.name })); onOpenChange(false); setPhone(''); setToolId('') },
+    mutationFn: () => api.tools.rent({ toolId: toId(chosen)!, farmerId: lookup.data!.id, days, condition: condition.trim(), photo: photo! }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['tools'] }); toast.success(t('tools.rented', { name: lookup.data!.name })); onOpenChange(false); setPhone(''); setToolId(''); setCondition(''); setPhoto(null) },
     onError: (e) => toast.error(toApiError(e).error),
   })
   const submit = () => {
     const e: Record<string, string> = {}
     if (!chosen) e.tool = t('tools.errTool')
     if (!lookup.data) e.phone = t('nb.errFarmer')
+    if (condition.trim().length < 2) e.condition = t('tools.errCondition')
+    if (!photo) e.photo = t('tools.errPhoto')
     setErrors(e)
     if (!Object.keys(e).length) rent.mutate()
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('tools.rentOut')}</DialogTitle>
           <DialogDescription>{t('tools.rentHint', { rate: formatRupees(TOOL_RATE), deposit: formatRupees(TOOL_DEPOSIT) })}</DialogDescription>
@@ -157,6 +162,10 @@ function RentDialog({ open, onOpenChange, tools, preset }: { open: boolean; onOp
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground">{t('tools.returnBy', { date: format(addDays(new Date(), days), 'EEE d MMM') })}</p>
           </div>
+          <FormField label={t('tools.condition')} htmlFor="tr-cond" error={errors.condition}>
+            <Input id="tr-cond" value={condition} onChange={(e) => setCondition(e.target.value)} placeholder={t('tools.conditionHint')} aria-invalid={!!errors.condition} />
+          </FormField>
+          <PhotoInput value={photo} onChange={setPhoto} label={t('tools.photo')} error={errors.photo} />
           <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted/60 p-3 text-sm">
             <div><div className="text-xs text-muted-foreground">{t('tools.rent')}</div><div className="font-semibold">{formatRupees(days * TOOL_RATE)}</div></div>
             <div><div className="text-xs text-muted-foreground">{t('tools.collectDeposit')}</div><div className="font-semibold">{formatRupees(TOOL_DEPOSIT)}</div></div>

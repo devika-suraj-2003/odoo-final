@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { PrismaClient, type AreaUnit, type Crop, type MachineType, type Role, type Season, type Unit } from "@prisma/client";
@@ -324,7 +325,7 @@ async function main() {
     { key: "spare-belt", name: "Combine harvester drive belt", machineType: "HARVESTER" as const, stock: 0, minStock: 1 },
   ];
   await prisma.sparePart.createMany({
-    data: sparePartSpecs.map((part) => ({ id: seedId(`part:${part.key}`), ...part })),
+    data: sparePartSpecs.map(({ key, ...part }) => ({ id: seedId(`part:${key}`), ...part })),
     skipDuplicates: true,
   });
   const spareParts = await prisma.sparePart.findMany({ where: { id: { in: sparePartSpecs.map((part) => seedId(`part:${part.key}`)) } } });
@@ -486,7 +487,7 @@ async function main() {
     farmerId: string;
     kind: "CHARGE" | "PAYMENT" | "DEPOSIT" | "REFUND" | "DAMAGE" | "LATE_FEE";
     amount: number;
-    method?: "CASH" | "UPI";
+    method?: "CASH" | "UPI" | "AFTER_MANDI";
     refType?: string;
     refId?: string;
     dueDate?: Date;
@@ -514,6 +515,26 @@ async function main() {
       refId: paymentJob.id,
       note: "Part payment; balance remains due.",
     });
+  }
+  // One cash payment in full, and one farmer who promised to pay after the mandi sale.
+  const cashJob = completedJobs[2];
+  if (cashJob) {
+    ledgerRows.push({
+      id: seedId(`ledger:job-cash:${cashJob.job.id}`),
+      farmerId: cashJob.booking.farmerId,
+      kind: "PAYMENT",
+      amount: Math.round(cashJob.booking.rate * cashJob.booking.qty),
+      method: "CASH",
+      refType: "Job",
+      refId: cashJob.job.id,
+      note: "Paid in cash at the office",
+    });
+  }
+  const mandiJob = completedJobs[3];
+  const mandiDate = new Date(Date.now() + 20 * 86_400_000);
+  if (mandiJob) {
+    const charge = ledgerRows.find((row) => row.id === seedId(`ledger:job-charge:${mandiJob.job.id}`));
+    if (charge) Object.assign(charge, { method: "AFTER_MANDI" as const, dueDate: mandiDate });
   }
 
   const rentalSpecs = tools.slice(0, 4).map((tool, index) => {
@@ -598,6 +619,96 @@ async function main() {
     }],
     skipDuplicates: true,
   });
+
+
+  // ---------- Owner money: purchase prices, loan EMIs, subsidy ----------
+
+  const purchasePrices: Record<MachineType, number> = { TRACTOR_ROTAVATOR: 850000, SEED_DRILL: 95000, HARVESTER: 2400000, STRAW_REAPER: 300000 };
+  for (const type of machineTypes) {
+    await prisma.machine.updateMany({ where: { id: { in: machineRows.map((m) => m.id) }, type }, data: { purchasePrice: purchasePrices[type] } });
+  }
+
+  const monthStart = (offset: number) => {
+    const d = new Date();
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset, 5, 4, 30));
+  };
+  const loanSpecs = [
+    { machineKey: "tractor-7", lender: "Mahindra Finance", principal: 1300000, emi: 31500, months: 48, paid: 9 },
+    { machineKey: "harvester-2", lender: "SBI Agri Term Loan", principal: 2400000, emi: 52000, months: 60, paid: 22 },
+  ];
+  const emiRows = loanSpecs.flatMap((loan) => Array.from({ length: loan.months }, (_, index) => {
+    // Paid months are in the past; the first unpaid one is due this month, so the owner sees it on the dashboard.
+    const dueDate = monthStart(index - loan.paid);
+    return {
+      id: seedId(`emi:${loan.machineKey}:${index + 1}`),
+      machineId: seedId(`machine:${loan.machineKey}`),
+      lender: loan.lender,
+      principal: loan.principal,
+      dueDate,
+      amount: loan.emi,
+      paidAt: index < loan.paid ? new Date(dueDate.getTime() - 86_400_000) : null,
+    };
+  }));
+  await prisma.emi.createMany({ data: emiRows, skipDuplicates: true });
+
+  await prisma.subsidyClaim.createMany({
+    data: [
+      { id: seedId("subsidy:harvester-2"), machineId: seedId("machine:harvester-2"), scheme: "SMAM", amount: Math.round(purchasePrices.HARVESTER * 0.4), status: "APPROVED", appliedAt: daysAgo(120), approvedAt: daysAgo(30) },
+      { id: seedId("subsidy:tractor-7"), machineId: seedId("machine:tractor-7"), scheme: "MP e-Krishi Yantra Anudan", amount: Math.round(purchasePrices.TRACTOR_ROTAVATOR * 0.4), status: "APPLIED", appliedAt: daysAgo(14) },
+    ],
+    skipDuplicates: true,
+  });
+
+  // ---------- Reminders: one per farmer who owes, from the oldest open charge ----------
+
+  const owedRows = await prisma.ledgerEntry.findMany({ where: { kind: { in: ["CHARGE", "LATE_FEE", "PAYMENT"] } } });
+  const owed = new Map<string, { balance: number; oldestDue: Date | null }>();
+  for (const row of owedRows) {
+    const item = owed.get(row.farmerId) ?? { balance: 0, oldestDue: null };
+    item.balance += row.kind === "PAYMENT" ? -row.amount : row.amount;
+    if (row.kind !== "PAYMENT" && row.dueDate && (!item.oldestDue || row.dueDate < item.oldestDue)) item.oldestDue = row.dueDate;
+    owed.set(row.farmerId, item);
+  }
+  const withReminder = new Set((await prisma.reminder.findMany({ select: { farmerId: true } })).map((r) => r.farmerId));
+  await prisma.reminder.createMany({
+    data: [...owed.entries()]
+      .filter(([farmerId, item]) => item.balance > 0 && !withReminder.has(farmerId))
+      .map(([farmerId, item]) => ({ id: seedId(`reminder:${farmerId}`), farmerId, nextDate: item.oldestDue ?? daysAgo(1), count: 0 })),
+    skipDuplicates: true,
+  });
+
+  // ---------- Operators: one on leave this week, last week's pay ----------
+
+  const today = new Date();
+  await prisma.operatorLeave.createMany({
+    data: [{ id: seedId("leave:operator-2"), operatorId: operators[1].id, from: new Date(today.getTime() + 86_400_000), to: new Date(today.getTime() + 3 * 86_400_000), reason: "Family wedding" }],
+    skipDuplicates: true,
+  });
+  // Weeks run Monday to Sunday in IST (UTC+5:30), like the payroll screen.
+  const IST = 330 * 60_000;
+  const ist = new Date(today.getTime() + IST);
+  const thisMonday = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - ((ist.getUTCDay() + 6) % 7)) - IST;
+  const lastMonday = new Date(thisMonday - 7 * 86_400_000);
+  const lastSunday = new Date(thisMonday - 1);
+  await prisma.operatorPayment.createMany({
+    data: operators.slice(0, 4).map((operator, index) => {
+      const hours = 38 + index * 4;
+      return { id: seedId(`pay:${operator.id}:last-week`), operatorId: operator.id, periodFrom: lastMonday, periodTo: lastSunday, hours, amount: hours * operator.hourlyPay, paidAt: new Date(lastSunday.getTime() + 86_400_000) };
+    }),
+    skipDuplicates: true,
+  });
+
+  // ---------- Mechanic: one fixed breakdown in March, one open now ----------
+
+  const beltId = seedId("part:spare-belt");
+  await prisma.breakdown.createMany({
+    data: [
+      { id: seedId("breakdown:harvester-1:march"), machineId: seedId("machine:harvester-1"), reportedBy: operators[0].id, at: new Date("2026-03-18T04:10:00.000Z"), description: "Drive belt snapped mid-field in black soil", partId: beltId, status: "FIXED", fixedAt: new Date("2026-03-19T09:00:00.000Z") },
+      { id: seedId("breakdown:tractor-8:now"), machineId: seedId("machine:tractor-8"), reportedBy: operators[2].id, at: daysAgo(0.1), description: "Rotavator blade bent on a stone", partId: seedId("part:rotavator-blade"), status: "OPEN" },
+    ],
+    skipDuplicates: true,
+  });
+  await prisma.machine.updateMany({ where: { id: seedId("machine:tractor-8"), status: "AVAILABLE" }, data: { status: "BROKEN" } });
 
   console.log("Seed data is ready (safe to run again).");
 }

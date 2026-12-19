@@ -37,8 +37,8 @@ export function Dashboard() {
               <span className="grid size-12 place-items-center rounded-xl bg-amber-100 text-amber-700"><TrendingDown className="size-6" /></span>
               <div className="min-w-64 flex-1">
                 <div className="text-sm font-medium text-amber-800">{t('dash.lostTitle')}</div>
-                <div className="mt-0.5 text-lg font-semibold">{t('dash.lostBody', { farmers: String(d.lostDemand.farmers), machine: t(`machine.${d.lostDemand.type}`), acres: String(d.lostDemand.acres), amount: formatRupees(d.lostDemand.amount) })}</div>
-                <div className="text-sm text-muted-foreground">{t('dash.lostPayback', { machine: t(`machine.${d.lostDemand.type}`), days: String(d.lostDemand.paybackDays) })}</div>
+                <div className="mt-0.5 text-lg font-semibold">{d.lostDemand.acres !== undefined ? t('dash.lostBody', { farmers: String(d.lostDemand.farmers), machine: t(`machine.${d.lostDemand.type}`), acres: String(d.lostDemand.acres), amount: formatRupees(d.lostDemand.amount) }) : t('dash.lostBodyShort', { farmers: String(d.lostDemand.farmers), machine: t(`machine.${d.lostDemand.type}`), amount: formatRupees(d.lostDemand.amount) })}</div>
+                {d.lostDemand.paybackDays !== null && <div className="text-sm text-muted-foreground">{t('dash.lostPayback', { machine: t(`machine.${d.lostDemand.type}`), days: String(d.lostDemand.paybackDays) })}</div>}
               </div>
               <Button variant="outline" asChild><Link to="/requests">{t('dash.seeRequests')}</Link></Button>
             </Card>
@@ -84,7 +84,7 @@ export function Dashboard() {
                       <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} interval={0} />
                       <YAxis tickLine={false} axisLine={false} fontSize={12} unit="%" domain={[0, 100]} />
                       <Tooltip formatter={(v) => `${v}%`} />
-                      <Bar dataKey="pct" name={t('dash.busy')} radius={[4, 4, 0, 0]}>{d.machines.map((m) => <Cell key={m.name} fill={m.pct < 30 ? '#b42318' : m.pct < 60 ? '#c05800' : '#2e6f40'} />)}</Bar>
+                      <Bar dataKey="pct" name={t('dash.busy')} radius={[4, 4, 0, 0]}>{d.machines.map((m, i) => <Cell key={i} fill={m.pct < 30 ? '#b42318' : m.pct < 60 ? '#c05800' : '#2e6f40'} />)}</Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

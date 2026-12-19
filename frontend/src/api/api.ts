@@ -3,17 +3,19 @@
 import axios, { AxiosError } from 'axios'
 import type { Id, BreakdownReport, DieselFill as DieselFillRow, ServiceRecord, ReturnResult, SmallTool, ToolRental, FarmerBill, KhataRow, LedgerEntry, PayMethod, Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
 import * as mock from './mock/data'
+import * as A from './adapters'
 import { addToOutbox, cacheJobs, cachedJobs, isOffline, updateCachedJob, type OutboxItem } from '@/lib/outbox'
 import { settleTool, TOOL_DEPOSIT, bookingMessage, NEEDS_TRACTOR, TRAVEL_MINUTES, workHours } from '@/lib/booking'
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
 /**
  * Parts of the real API that are ready, while the rest stays on demo data.
- * VITE_LIVE=auth,farmers,bookings,jobs -> those parts come from Athul's backend, everything else is mock.
+ * VITE_LIVE=auth,farmers,bookings,jobs,money,fleet -> those parts come from the backend, everything else is mock.
+ * money = khata, bills, tools, passbook, owner screens, payroll, messages, settings. fleet = parts, breakdowns, service, diesel.
  * VITE_USE_MOCK=false     -> everything is live.
  */
 const LIVE = new Set((import.meta.env.VITE_LIVE ?? '').split(',').map((s: string) => s.trim()).filter(Boolean))
-export type LivePart = 'auth' | 'farmers' | 'bookings' | 'jobs'
+export type LivePart = 'auth' | 'farmers' | 'bookings' | 'jobs' | 'money' | 'fleet'
 export const live = (part: LivePart) => !USE_MOCK || LIVE.has(part)
 export const SIGNUP_OPEN = !live('auth')
 const MOCK_ID_KEY = 'dharti.mockId'
@@ -78,6 +80,7 @@ function toApiBookingBody(input: NewBooking) {
 export const wait = <T,>(value: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(structuredClone(value)), ms))
 export const get = <T,>(url: string, params?: object) => http.get<T>(url, { params }).then((r) => r.data)
 export const post = <T,>(url: string, body?: unknown) => http.post<T>(url, body).then((r) => r.data)
+export const patch = <T,>(url: string, body?: unknown) => http.patch<T>(url, body).then((r) => r.data)
 
 function search<T extends { name?: string; phone?: string }>(items: T[], q?: string) {
   if (!q) return items
@@ -298,7 +301,7 @@ const opDirect = {
     return wait({ booking: joinJob(b), amount })
   },
   diesel: (input: { machineId: Id; litres: number; amount: number; engineHours: number; photo: string }, at?: string): Promise<{ expectedLitres: number; flagged: boolean }> => {
-    if (!USE_MOCK) return post('/op/diesel', { ...input, at })
+    if (live('jobs') || live('fleet')) { const { photo, ...rest } = input; return post('/op/diesel', { ...rest, photoUrl: photo, at }) }
     const m = mock.machines.find((x) => x.id === input.machineId)
     const hoursSinceFill = 6
     const expectedLitres = Math.round(hoursSinceFill * (m?.expectedLitresPerHour ?? 4.5))
@@ -345,7 +348,7 @@ export const api = {
 
   dashboard: {
     today: (): Promise<TodaySummary> =>
-      USE_MOCK
+      !live('money')
         ? wait({
             bookingsToday: mock.bookings.filter((b) => b.start).length,
             machinesOut: mock.machines.filter((m) => m.status === 'BUSY').length + 2,
@@ -354,7 +357,7 @@ export const api = {
             jobs: mock.bookings,
             alerts: mock.alerts,
           })
-        : get('/dashboard/today'),
+        : get<TodaySummary & { jobs: ApiBooking[] }>('/dashboard/today').then((r) => ({ ...r, jobs: r.jobs.map(fromApiBooking) })),
   },
 
   farmers: {
@@ -580,15 +583,21 @@ export const api = {
       return opDirect.diesel(item.body as never, at)
     },
     pay: (): Promise<PayWeek> => {
-      if (!USE_MOCK) return get('/op/pay')
+      if (live('jobs') || live('money')) return get('/op/pay')
       const hours = [9, 8.5, 10, 7, 9.5, 6]
       const days = hours.map((h, i) => { const d = new Date(); d.setDate(d.getDate() - (hours.length - 1 - i)); return { date: d.toISOString(), hours: h } })
       const totalHours = hours.reduce((a, b) => a + b, 0)
       const next = new Date(); next.setDate(next.getDate() + ((6 - next.getDay() + 7) % 7 || 7))
       return wait({ hourlyPay: 120, days, totalHours, amount: totalHours * 120, payDay: next.toISOString() })
     },
-    breakdown: (input: { machineId: Id; partId: Id | null; note: string; photo: string | null }): Promise<{ part?: Part; inStock: boolean; mechanicName: string; affectedTokens: number[] }> => {
-      if (!USE_MOCK) return post('/op/breakdown', input)
+    breakdown: async (input: { machineId: Id; partId: Id | null; note: string; photo: string | null }): Promise<{ part?: Part; inStock: boolean; mechanicName: string; affectedTokens: number[] }> => {
+      if (live('jobs') || live('fleet')) {
+        // POST /op/breakdown is not built yet; /breakdowns saves it and marks the machine BROKEN.
+        const parts = await api.parts.list()
+        await post('/breakdowns', { machineId: input.machineId, description: input.note || 'Reported from field', partId: input.partId || undefined, photoUrl: input.photo || undefined })
+        const part = parts.find((p) => p.id === input.partId)
+        return { part, inStock: !!part && part.qty > 0, mechanicName: 'Mechanic', affectedTokens: [] }
+      }
       const part = mock.parts.find((p) => p.id === input.partId)
       const affected = mock.bookings.filter((b) => (b.machineId === input.machineId || b.tractorId === input.machineId) && b.status === 'CONFIRMED').map((b) => b.token)
       const m = mock.machines.find((x) => x.id === input.machineId)
@@ -601,12 +610,15 @@ export const api = {
 
   khata: {
     list: (): Promise<KhataRow[]> => {
-      if (!USE_MOCK) return get('/khata')
+      if (live('money')) return get('/khata')
       return wait(mock.farmers.map(khataRow).sort((a, b) => b.balance - a.balance))
     },
-    bill: (farmerId: Id): Promise<FarmerBill> => (USE_MOCK ? wait(billFor(farmerId)) : get(`/khata/${farmerId}`)),
-    pay: (farmerId: Id, input: { amount: number; method: PayMethod; note?: string }): Promise<LedgerEntry> => {
-      if (!USE_MOCK) return post(`/khata/${farmerId}/payments`, input)
+    bill: (farmerId: Id): Promise<FarmerBill> => (!live('money') ? wait(billFor(farmerId)) : get<A.ApiBill>(`/khata/${farmerId}`).then(A.fromApiBill)),
+    pay: (farmerId: Id, input: { amount: number; method: PayMethod; note?: string; expectedMandiDate?: string }): Promise<unknown> => {
+      const mandi = input.method === 'AFTER_MANDI'
+      // AFTER_MANDI is a promise to pay by a date, not money received: no amount, and the balance stays.
+      if (live('money')) return post(`/khata/${farmerId}/payments`, { ...input, amount: mandi ? undefined : input.amount, note: input.note || undefined })
+      if (mandi) return wait(null)
       const row = khataRow(mock.farmers.find((f) => f.id === farmerId)!)
       if (input.amount > row.balance) return Promise.reject({ error: `More than the ₹${row.balance} owed`, details: { amount: 'too_much' } })
       const entry: LedgerEntry = { id: Date.now(), farmerId, date: new Date().toISOString(), kind: 'PAYMENT', text: input.note || 'Paid', amount: -input.amount, method: input.method }
@@ -615,7 +627,7 @@ export const api = {
     },
     /** Queues the reminder SMS. Backend skips anyone reminded in the last 3 days. */
     remind: (farmerIds: Id[]): Promise<{ sent: number; skipped: number }> => {
-      if (!USE_MOCK) return post('/khata/reminders', { farmerIds })
+      if (live('money')) return post('/khata/reminders', { farmerIds })
       let sent = 0
       let skipped = 0
       for (const id of farmerIds) {
@@ -627,7 +639,7 @@ export const api = {
     },
     /** Public bill for the farmer's link. No login. */
     publicBill: (token: string): Promise<FarmerBill> => {
-      if (!USE_MOCK) return get(`/public/bill/${token}`)
+      if (live('money')) return get<A.ApiBill>(`/public/bill/${token}`).then(A.fromApiBill)
       const id = Number(token.replace('b', ''))
       return mock.farmers.some((f) => f.id === id) ? wait(billFor(id)) : Promise.reject({ error: 'Bill not found' })
     },
@@ -635,15 +647,16 @@ export const api = {
 
   tools: {
     list: (): Promise<{ tools: SmallTool[]; rentals: ToolRental[] }> => {
-      if (!USE_MOCK) return get('/tools')
+      if (live('money')) return get<A.ApiTools>('/tools').then(A.fromApiTools)
       const rentals = mock.rentals.filter((r) => !r.returnedAt).map((r) => {
         const f = mock.farmers.find((x) => x.id === r.farmerId)
         return { ...r, toolName: mock.tools.find((t) => t.id === r.toolId)?.name, farmerName: f?.name, farmerPhone: f?.phone }
       })
       return wait({ tools: mock.tools, rentals })
     },
-    rent: (input: { toolId: Id; farmerId: Id; days: number }): Promise<ToolRental> => {
-      if (!USE_MOCK) return post('/tools/rentals', input)
+    /** The condition and photo are the proof if the farmer later says the tool was already damaged. */
+    rent: (input: { toolId: Id; farmerId: Id; days: number; condition: string; photo: string }): Promise<ToolRental> => {
+      if (live('money')) return post('/tools/rentals', { toolId: input.toolId, farmerId: input.farmerId, days: input.days, outCondition: input.condition, outPhoto: input.photo })
       const tool = mock.tools.find((t) => t.id === input.toolId)!
       if (tool.status !== 'IN_STORE') return Promise.reject({ error: `${tool.name} is not in the store` })
       tool.status = 'OUT'
@@ -654,7 +667,7 @@ export const api = {
     },
     /** Rent and late fee go to the khata; damage comes out of the deposit, anything above it goes to the khata too. */
     giveBack: (rentalId: Id, input: { damage: number; damageNote?: string }): Promise<ReturnResult> => {
-      if (!USE_MOCK) return post(`/tools/rentals/${rentalId}/return`, input)
+      if (live('money')) return post<Parameters<typeof A.fromApiReturn>[0]>(`/tools/rentals/${rentalId}/return`, { inCondition: input.damageNote?.trim() || 'Good', damage: input.damage }).then(A.fromApiReturn)
       const r = mock.rentals.find((x) => x.id === rentalId)!
       const now = new Date()
       const s = settleTool(r.outAt, r.dueAt, now, input.damage)
@@ -670,9 +683,9 @@ export const api = {
   },
 
   parts: {
-    list: (): Promise<Part[]> => (USE_MOCK ? wait(mock.parts) : get('/parts')),
+    list: (): Promise<Part[]> => (!live('fleet') ? wait(mock.parts) : get<A.ApiPart[]>('/parts').then((r) => r.map(A.fromApiPart))),
     adjust: (id: Id, delta: number): Promise<Part> => {
-      if (!USE_MOCK) return post(`/parts/${id}/adjust`, { delta })
+      if (live('fleet')) return post<A.ApiPart>(`/parts/${id}/adjust`, { delta }).then(A.fromApiPart)
       const p = mock.parts.find((x) => x.id === id)!
       if (p.qty + delta < 0) return Promise.reject({ error: 'Not enough in store' })
       p.qty += delta
@@ -680,7 +693,7 @@ export const api = {
     },
     /** What the store needs before the season, from how many machines of each type we run. */
     preseason: (): Promise<{ part: Part; need: number; short: number }[]> => {
-      if (!USE_MOCK) return get('/parts/preseason')
+      if (live('fleet')) return get<{ part: A.ApiPart; need: number; short: number }[]>('/parts/preseason').then((r) => r.map((x) => ({ ...x, part: A.fromApiPart(x.part) })))
       return wait(mock.preseasonNeed.map((n) => {
         const part = mock.parts.find((p) => p.id === n.partId)!
         const count = part.forType === 'ANY' ? mock.machines.filter((m) => m.engineHours > 0).length : mock.machines.filter((m) => m.type === part.forType).length
@@ -692,22 +705,25 @@ export const api = {
 
   fleet: {
     machine: (id: Id): Promise<{ machine: Machine; services: ServiceRecord[]; fills: DieselFillRow[]; breakdowns: BreakdownReport[] }> => {
-      if (!USE_MOCK) return get(`/machines/${id}`)
+      if (live('fleet'))
+        return get<{ machine: Machine; services: A.ApiService[]; fills: A.ApiDiesel[]; breakdowns: A.ApiBreakdown[] }>(`/machines/${id}`)
+          .then((r) => ({ machine: r.machine, services: r.services.map(A.fromApiService), fills: r.fills.map(A.fromApiDiesel), breakdowns: r.breakdowns.map(A.fromApiBreakdown) }))
       const machine = mock.machines.find((m) => m.id === id)
       if (!machine) return Promise.reject({ error: 'Machine not found' })
       return wait({ machine, services: mock.services.filter((x) => x.machineId === id).sort((a, b) => b.at.localeCompare(a.at)), fills: mock.dieselFills.filter((x) => x.machineId === id), breakdowns: mock.breakdowns.filter((x) => x.machineId === id).map(joinBreakdown) })
     },
     service: (id: Id, note: string): Promise<Machine> => {
-      if (!USE_MOCK) return post(`/machines/${id}/service`, { note })
+      if (live('fleet')) return post(`/machines/${id}/service`, { notes: note })
       const m = mock.machines.find((x) => x.id === id)!
       m.lastServiceAtHours = m.engineHours
       mock.services.push({ id: Date.now(), machineId: id, at: new Date().toISOString(), atHours: m.engineHours, note, by: 'Dhananjay Krishna' })
       return wait(m)
     },
-    breakdowns: (): Promise<BreakdownReport[]> => (USE_MOCK ? wait(mock.breakdowns.map(joinBreakdown)) : get('/breakdowns')),
+    breakdowns: (): Promise<BreakdownReport[]> => (!live('fleet') ? wait(mock.breakdowns.map(joinBreakdown)) : get<A.ApiBreakdown[]>('/breakdowns').then((r) => r.map(A.fromApiBreakdown))),
     /** FIXING -> machine in repair; FIXED -> machine available again and the part comes out of the store. */
     setBreakdown: (id: Id, status: BreakdownReport['status']): Promise<BreakdownReport> => {
-      if (!USE_MOCK) return http.patch<BreakdownReport>(`/breakdowns/${id}`, { status }).then((r) => r.data)
+      // FIXING = repair started (machine goes to SERVICE); FIXED also takes one of the part from the store.
+      if (live('fleet')) return patch<A.ApiBreakdown>(`/breakdowns/${id}`, status === 'FIXED' ? { status: 'FIXED' } : { repairStarted: true }).then(A.fromApiBreakdown)
       const b = mock.breakdowns.find((x) => x.id === id)!
       if (status === 'FIXED') {
         const part = mock.parts.find((p) => p.id === b.partId)
@@ -719,7 +735,7 @@ export const api = {
       b.status = status
       return wait(joinBreakdown(b))
     },
-    diesel: (): Promise<DieselFillRow[]> => (USE_MOCK ? wait(mock.dieselFills.map((f) => ({ ...f, machineName: mock.machines.find((m) => m.id === f.machineId)?.name })).sort((a, b) => b.at.localeCompare(a.at))) : get('/diesel')),
+    diesel: (): Promise<DieselFillRow[]> => (live('fleet') ? get<A.ApiDiesel[]>('/diesel').then((r) => r.map(A.fromApiDiesel)) : wait(mock.dieselFills.map((f) => ({ ...f, machineName: mock.machines.find((m) => m.id === f.machineId)?.name })).sort((a, b) => b.at.localeCompare(a.at)))),
   },
 
   rain: { totals: (): Promise<RainTotal[]> => (!live('bookings') ? wait(mock.rain) : get('/rain')) },

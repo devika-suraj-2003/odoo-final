@@ -147,7 +147,8 @@ export const extra = {
 
   dashboard: {
     owner: () => {
-      if (!USE_MOCK) return get<OwnerDash>('/dashboard/owner')
+      // Busiest 12 machines only, so the chart stays readable
+      if (live('money')) return get<OwnerDash>('/dashboard/owner').then((d) => ({ ...d, machines: [...d.machines].sort((x, y) => y.pct - x.pct).slice(0, 12) }))
       const days = Array.from({ length: 14 }, (_, i) => {
         const d = addDays(new Date(), i - 13)
         const wave = Math.round(18000 + 9000 * Math.sin(i / 2) + i * 900)
@@ -172,10 +173,11 @@ export const extra = {
   },
 
   finance: {
-    loans: (): Promise<Loan[]> => (USE_MOCK ? wait(loans) : get('/finance/loans')),
-    subsidies: (): Promise<Subsidy[]> => (USE_MOCK ? wait(subsidies) : get('/finance/subsidies')),
+    loans: (): Promise<Loan[]> => (!live('money') ? wait(loans) : get<ApiLoan[]>('/finance/loans').then((r) => r.map(fromApiLoan))),
+    subsidies: (): Promise<Subsidy[]> => (!live('money') ? wait(subsidies) : get<ApiSubsidy[]>('/finance/subsidies').then((r) => r.map(fromApiSubsidy))),
     payEmi: (id: Id): Promise<Loan> => {
-      if (!USE_MOCK) return post(`/finance/loans/${id}/pay`)
+      // The loan id is the machine id: one loan per machine
+      if (live('money')) return post<ApiLoan>(`/finance/loans/${id}/pay`).then(fromApiLoan)
       const l = loans.find((x) => x.id === id)!
       l.paidMonths = Math.min(l.months, l.paidMonths + 1)
       l.nextDue = addDays(new Date(l.nextDue), 30).toISOString()
@@ -185,17 +187,17 @@ export const extra = {
 
   payroll: {
     week: (): Promise<PayRow[]> => {
-      if (!USE_MOCK) return get('/payroll/week')
+      if (live('money')) return get<(Omit<PayRow, 'rate'> & { hourlyPay: number })[]>('/payroll/week').then((r) => r.map(({ hourlyPay, ...x }) => ({ ...x, rate: hourlyPay })))
       const hours = [50, 46.5, 52, 44, 39.5]
       return wait(mock.operators.map((o, i) => ({ operatorId: o.id, name: o.name, hours: hours[i], stuckMinutes: [45, 0, 120, 30, 0][i], rate: 120, amount: Math.round(hours[i] * 120), paid: paid.has(o.id) })))
     },
-    pay: (operatorId: Id): Promise<void> => { if (!USE_MOCK) return post(`/payroll/${operatorId}/pay`); paid.add(operatorId); return wait(undefined) },
+    pay: (operatorId: Id): Promise<void> => { if (live('money')) return post(`/payroll/${operatorId}/pay`); paid.add(operatorId); return wait(undefined) },
   },
 
   messages: {
-    list: (): Promise<SentMessage[]> => (USE_MOCK ? wait(messages) : get('/messages')),
+    list: (): Promise<SentMessage[]> => (!live('money') ? wait(messages) : get<Paged<ApiMessage>>('/messages', { limit: 200 }).then((r) => r.items.map(fromApiMessage))),
     resend: (id: Id): Promise<SentMessage> => {
-      if (!USE_MOCK) return post(`/messages/${id}/resend`)
+      if (live('money')) return post<ApiMessage>(`/messages/${id}/resend`).then(fromApiMessage)
       const m = messages.find((x) => x.id === id)!
       m.status = 'SENT'
       return wait(m)
@@ -203,9 +205,10 @@ export const extra = {
   },
 
   settings: {
-    get: (): Promise<Settings> => (USE_MOCK ? wait(settings) : get('/settings')),
+    get: (): Promise<Settings> => (!live('money') ? wait(settings) : get<ApiSettings>('/settings').then(fromApiSettings)),
     save: (s: Settings): Promise<Settings> => {
-      if (!USE_MOCK) return post('/settings', s)
+      // Only rates and bigha can be saved; season, tool rate, deposit and rain threshold are fixed on the server.
+      if (live('money')) return post<ApiSettings>('/settings', { rates: s.rates, bigha: s.bigha.map((b) => ({ districtId: b.districtId, bighaToAcre: b.acresPerBigha })) }).then(fromApiSettings)
       Object.assign(settings, structuredClone(s))
       for (const b of s.bigha) { const d = mock.districts.find((x) => x.id === b.districtId); if (d) d.bighaToAcre = b.acresPerBigha }
       return wait(settings)
@@ -232,7 +235,7 @@ export const extra = {
 
   /** Farmer's own page from the SMS link. No login. */
   passbook: (token: string) => {
-    if (!USE_MOCK) return get<Passbook>(`/public/passbook/${token}`)
+    if (live('money')) return get<ApiPassbook>(`/public/passbook/${token}`).then(fromApiPassbook)
     const id = Number(token.replace('f', ''))
     const f = mock.farmers.find((x) => x.id === id)
     if (!f) return Promise.reject({ error: 'Passbook not found' })
@@ -259,7 +262,8 @@ export interface OwnerDash {
   days: { day: string; revenue: number; bookings: number }[]
   byType: { type: MachineType; revenue: number }[]
   machines: { name: string; pct: number }[]
-  lostDemand: { farmers: number; type: MachineType; acres: number; amount: number; paybackDays: number }
+  /** acres only in demo data; paybackDays is null when the machine has no purchase price */
+  lostDemand: { farmers: number; type: MachineType; acres?: number; amount: number; paybackDays: number | null }
   topDebtors: { name: string; amount: number }[]
 }
 
@@ -271,3 +275,36 @@ export interface Passbook {
   billToken: string
   certificate: { number: string; acres: number; date: string } | null
 }
+
+// ---------- Live answers (API.md, Gautham's sections) ----------
+
+interface ApiLoan { machineId: Id; machineName: string; lender: string | null; principal: number | null; emi: number; months: number; paidMonths: number; nextDue: string | null }
+const fromApiLoan = (l: ApiLoan): Loan => ({ id: l.machineId, machine: l.machineName, lender: l.lender ?? '—', principal: l.principal ?? l.emi * l.months, emi: l.emi, months: l.months, paidMonths: l.paidMonths, nextDue: l.nextDue ?? new Date().toISOString() })
+
+interface ApiSubsidy { id: Id; machineName: string; scheme: string | null; amount: number; status: 'APPLIED' | 'APPROVED' | 'RECEIVED'; appliedAt: string; approvedAt: string | null; receivedAt: string | null }
+const fromApiSubsidy = (x: ApiSubsidy): Subsidy => ({
+  id: x.id, machine: x.machineName, scheme: x.scheme ?? 'SMAM', amount: x.amount,
+  status: x.status === 'APPROVED' ? 'SANCTIONED' : x.status,
+  updatedAt: x.receivedAt ?? x.approvedAt ?? x.appliedAt,
+})
+
+interface ApiMessage { id: Id; createdAt: string; farmerName: string | null; phone: string; event: string; channel: 'SMS' | 'WHATSAPP'; status: SentMessage['status']; textHi: string; textEn: string }
+const fromApiMessage = (m: ApiMessage): SentMessage => ({ id: m.id, at: m.createdAt, farmerName: m.farmerName ?? m.phone, phone: m.phone, event: m.event, channel: m.channel, status: m.status, text: m.textHi || m.textEn })
+
+interface ApiSettings { season: Settings['season']; rates: Settings['rates']; toolRate: number; deposit: number; rainThreshold: number; bigha: { districtId: Id; name: string; bighaToAcre: number }[] }
+const fromApiSettings = (x: ApiSettings): Settings => ({ ...x, bigha: x.bigha.map((b) => ({ districtId: b.districtId, name: b.name, acresPerBigha: Number(b.bighaToAcre) })), smsPhone: '' })
+
+interface ApiPassbook {
+  farmer: { name: string; phone: string; villageName: string; language: 'hi' | 'en' }
+  acres: number
+  jobs: { token: number; machineType: MachineType; status: import('@/types').BookingStatus; start: string | null; amount: number }[]
+  balance: number
+  billToken: string
+  certificate: Passbook['certificate']
+}
+const fromApiPassbook = (p: ApiPassbook): Passbook => ({
+  farmer: { id: p.billToken, villageId: '', reliabilityScore: 60, ...p.farmer },
+  acres: Number(p.acres),
+  jobs: p.jobs.map((j) => ({ token: j.token, type: j.machineType, status: j.status, start: j.start, amount: j.amount })),
+  balance: p.balance, billToken: p.billToken, certificate: p.certificate,
+})

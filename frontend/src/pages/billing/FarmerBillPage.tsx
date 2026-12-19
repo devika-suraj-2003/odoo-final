@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { addDays, format } from 'date-fns'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ArrowLeft, BellRing, Download, Link2, Loader2, MessageCircle, Plus } from 'lucide-react'
@@ -83,21 +84,24 @@ function PayDialog({ open, onOpenChange, bill }: { open: boolean; onOpenChange: 
   const [amount, setAmount] = useState('')
   const [method, setMethod] = useState<PayMethod>('CASH')
   const [note, setNote] = useState('')
+  const [mandiDate, setMandiDate] = useState(() => format(addDays(new Date(), 30), 'yyyy-MM-dd'))
   const [error, setError] = useState<string | null>(null)
   const pay = useMutation({
-    mutationFn: () => api.khata.pay(bill.farmer.id, { amount: Number(amount), method, note }),
+    mutationFn: () => api.khata.pay(bill.farmer.id, mandi ? { amount: 0, method, note, expectedMandiDate: new Date(`${mandiDate}T00:00:00`).toISOString() } : { amount: Number(amount), method, note }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['bill', bill.farmer.id] })
       qc.invalidateQueries({ queryKey: ['khata'] })
       qc.invalidateQueries({ queryKey: ['farmers'] })
-      toast.success(t('bill.paid', { amount: formatRupees(Number(amount)) }))
+      toast.success(mandi ? t('bill.mandiSaved', { date: format(new Date(mandiDate), 'd MMM') }) : t('bill.paid', { amount: formatRupees(Number(amount)) }))
       onOpenChange(false)
       setAmount(''); setNote('')
     },
     onError: (e) => setError(toApiError(e).error),
   })
+  const mandi = method === 'AFTER_MANDI'
   const submit = () => {
     const n = Number(amount)
+    if (mandi) { if (!mandiDate) return setError(t('bill.errMandiDate')); setError(null); return pay.mutate() }
     if (!(n > 0)) return setError(t('bill.errAmount'))
     if (n > bill.balance) return setError(t('bill.errTooMuch', { amount: formatRupees(bill.balance) }))
     setError(null)
@@ -111,12 +115,18 @@ function PayDialog({ open, onOpenChange, bill }: { open: boolean; onOpenChange: 
           <DialogDescription>{t('bill.payHint', { amount: formatRupees(bill.balance) })}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
+          {mandi ? (
+            <FormField label={t('bill.mandiDate')} htmlFor="pay-mandi" error={error ?? undefined} hint={t('bill.mandiHint')}>
+              <Input id="pay-mandi" type="date" value={mandiDate} min={format(new Date(), 'yyyy-MM-dd')} onChange={(e) => setMandiDate(e.target.value)} />
+            </FormField>
+          ) : (
           <FormField label={t('bill.amountLabel')} htmlFor="pay-amt" error={error ?? undefined}>
             <div className="flex gap-2">
               <Input id="pay-amt" type="number" inputMode="numeric" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!!error} className="text-lg" />
               <Button type="button" variant="outline" onClick={() => setAmount(String(bill.balance))}>{t('bill.full')}</Button>
             </div>
           </FormField>
+          )}
           <div className="grid grid-cols-3 gap-2">
             {(['CASH', 'UPI', 'AFTER_MANDI'] as PayMethod[]).map((m) => (
               <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)} className={cn('rounded-lg border py-2.5 text-sm', method === m ? 'border-primary bg-accent font-medium' : 'hover:bg-muted/50')}>{t(`pay.${m}`)}</button>
