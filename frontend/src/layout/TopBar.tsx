@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bell, Languages, LogOut, Menu, Moon, Search, Type } from 'lucide-react'
+import { Bell, LogOut, Menu, Moon, Search, Type } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { api } from '@/api/api'
 import { useAuth } from '@/auth/AuthContext'
+import { LanguageMenu } from '@/components/LanguageMenu'
 import { useT } from '@/i18n/I18nProvider'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -15,7 +16,7 @@ import {
 
 export function TopBar({ onMenu }: { onMenu: () => void }) {
   const { user, logout } = useAuth()
-  const { t, lang, setLang } = useT()
+  const { t } = useT()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const rain = useQuery({ queryKey: ['rain'], queryFn: api.rain.totals })
@@ -47,9 +48,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           {rain.data?.map((r) => <RainGauge key={r.districtId} district={r.districtName} mm={r.mm} />)}
         </div>
 
-        <Button variant="ghost" size="sm" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} aria-label="Switch language">
-          <Languages /> {lang === 'en' ? 'हिंदी' : 'English'}
-        </Button>
+        <LanguageMenu />
 
         {user?.role !== 'OPERATOR' && (
           <Button variant="ghost" size="icon" className="relative" onClick={() => navigate('/today')} aria-label="Alerts">

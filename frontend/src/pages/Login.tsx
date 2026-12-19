@@ -3,9 +3,10 @@ import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { useState } from 'react'
-import { Award, Camera, CloudRain, Crown, Languages, PhoneIncoming, Volume2, Loader2, ShieldCheck, Tractor, UserCog, Wrench } from 'lucide-react'
+import { Award, Camera, CloudRain, Crown, PhoneIncoming, Volume2, Loader2, ShieldCheck, Tractor, UserCog, Wrench } from 'lucide-react'
 import { demoAccounts, live, SIGNUP_OPEN, toApiError, USE_MOCK } from '@/api/api'
 import { HOME_BY_ROLE, useAuth } from '@/auth/AuthContext'
+import { LanguageMenu } from '@/components/LanguageMenu'
 import { useT } from '@/i18n/I18nProvider'
 import { PHONE_REGEX } from '@/lib/units'
 import { cn } from '@/lib/utils'
@@ -29,7 +30,7 @@ function FieldError({ msg }: { msg?: string }) {
 }
 
 export function Login() {
-  const { t, lang, setLang } = useT()
+  const { t } = useT()
   const { login, register } = useAuth()
   const navigate = useNavigate()
   const [tab, setTab] = useState<'signin' | 'signup'>('signin')
@@ -130,9 +131,7 @@ export function Login() {
           <div className="lg:hidden">
             <Logo />
           </div>
-          <Button variant="outline" size="sm" className="ml-auto" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}>
-            <Languages /> {lang === 'en' ? 'हिंदी' : 'English'}
-          </Button>
+          <LanguageMenu variant="outline" className="ml-auto" />
         </div>
 
         <div className="mx-auto my-auto w-full max-w-[400px] py-8">

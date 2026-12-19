@@ -9,6 +9,7 @@ import { MachineIcon } from '@/components/MachineIcon'
 import { QueryState } from '@/components/QueryState'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
+import { LanguageMenu } from '@/components/LanguageMenu'
 import { useT } from '@/i18n/I18nProvider'
 import { speakHindi } from '@/lib/speak'
 import { formatAcres, formatRupees } from '@/lib/units'
@@ -16,7 +17,7 @@ import { cn } from '@/lib/utils'
 
 /** The farmer's own page from the SMS link: jobs, balance, certificate. No login. */
 export function Passbook() {
-  const { t, lang, setLang } = useT()
+  const { t } = useT()
   const token = useParams().token ?? ''
   const q = useQuery({ queryKey: ['passbook', token], queryFn: () => extra.passbook(token) })
   return (
@@ -24,7 +25,7 @@ export function Passbook() {
       <div className="mx-auto max-w-md space-y-4">
         <div className="flex items-center justify-between">
           <Logo subtitle={t('pb.subtitle')} />
-          <Button size="sm" variant="outline" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}>{lang === 'en' ? 'हिंदी' : 'English'}</Button>
+          <LanguageMenu variant="outline" />
         </div>
         <QueryState query={q}>{(p) => <Body p={p} />}</QueryState>
       </div>

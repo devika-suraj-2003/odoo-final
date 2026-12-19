@@ -1,3 +1,4 @@
+import { speechLang } from '@/i18n/languages'
 // Hindi voice booking: turns a spoken sentence like
 // "शिवराम पटेल, कल सुबह 7 बजे रोटावेटर" or "Shivram kal subah 7 baje rotavator"
 // into booking form values. Works on Devanagari and Hinglish text.
@@ -121,7 +122,7 @@ export function getRecognizer(): { start: () => void; stop: () => void; onText: 
   const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition
   if (!Ctor) return null
   const rec = new Ctor()
-  rec.lang = 'hi-IN'
+  rec.lang = speechLang()
   rec.interimResults = true
   rec.continuous = false
   return {
