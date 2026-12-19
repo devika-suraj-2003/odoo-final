@@ -62,6 +62,9 @@ export const farmerApi = {
   requestOtp: (phone: string) => data<{ sent: boolean; demoCode?: string; minutes: number }>(http.post('/farmer/otp', { phone })),
   loginWithOtp: (phone: string, code: string) => data<FarmerSession>(http.post('/farmer/login/otp', { phone, code })),
   loginWithPassword: (phone: string, password: string) => data<FarmerSession>(http.post('/farmer/login', { phone, password })),
+  villages: () => data<{ id: string; name: string }[]>(http.get('/farmer/villages')),
+  register: (input: { name: string; phone: string; villageId: string; password: string; acres: number; crop: FarmerField['crop'] }) =>
+    data<FarmerSession>(http.post('/farmer/register', input)),
   setPassword: (password: string) => data<{ ok: true }>(http.post('/farmer/password', { password })),
   me: () => data<FarmerMe>(http.get('/farmer/me')),
   quote: (machineType: MachineType, fieldId: string, date: string) => data<Quote>(http.get('/farmer/quote', { params: { machineType, fieldId, date } })),

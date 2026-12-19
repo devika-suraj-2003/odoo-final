@@ -234,3 +234,18 @@
 .farm-tilt { backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
 .farm-tilt-top { mask-image: linear-gradient(180deg, #000 0%, transparent 32%); -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 32%); }
 .farm-tilt-bottom { mask-image: linear-gradient(0deg, #000 0%, transparent 30%); -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 30%); }
+
+/* "Why Dharti" panel: once it is in view, each part pops in one after another in 3D */
+.pop {
+  opacity: 0;
+  transition: opacity .6s ease, transform 1.1s cubic-bezier(.16, 1, .3, 1), filter .8s ease;
+  transition-delay: calc(var(--i, 0) * 170ms + 150ms);
+  filter: blur(6px);
+  will-change: transform, opacity;
+}
+.pop-left { transform: perspective(1000px) translate3d(-60px, 0, -80px) rotateY(28deg); transform-origin: 0 50%; }
+.pop-up { transform: perspective(1000px) translate3d(0, 50px, -100px) rotateX(-40deg); transform-origin: 50% 100%; }
+.pop-flip { transform: perspective(1000px) translate3d(0, 70px, -160px) rotateX(-55deg) scale(.9); transform-origin: 50% 100%; }
+.pop-bubble { transform: perspective(1000px) translate3d(-30px, 30px, -120px) rotateZ(-6deg) scale(.6); transform-origin: 0 100%; }
+.is-in .pop { opacity: 1; transform: none; filter: none; }
+@media (prefers-reduced-motion: reduce) { .pop { opacity: 1; transform: none; filter: none; transition: none; } }

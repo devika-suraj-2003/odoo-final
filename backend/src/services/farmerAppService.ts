@@ -75,6 +75,37 @@ export async function loginWithPassword(phone: string, password: string) {
   return session(farmer);
 }
 
+// ---------- Sign-up: farmers only. Staff accounts are fixed and are never created from a public form ----------
+
+/** Villages a new farmer can pick, one per name */
+export async function villages() {
+  const rows = await prisma.village.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const seen = new Set<string>();
+  return rows.filter((v) => (seen.has(v.name) ? false : (seen.add(v.name), true)));
+}
+
+export type FarmerSignUp = { name: string; phone: string; villageId: string; password: string; acres: number; crop: "SOYBEAN" | "WHEAT" | "OTHER" };
+
+export async function register({ name, phone, villageId, password, acres, crop }: FarmerSignUp) {
+  const existing = await prisma.farmer.findUnique({ where: { phone }, select: { id: true } });
+  if (existing) throw new HttpError(409, "This number is already registered. Log in, or use an SMS code if you forgot the password.", { phone: "duplicate" });
+  const village = await prisma.village.findUnique({ where: { id: villageId }, select: { id: true, districtId: true } });
+  if (!village) throw new HttpError(400, "Pick your village from the list", { villageId: "unknown" });
+  const passwordHash = await bcrypt.hash(password, 10);
+  const farmer = await prisma.farmer.create({
+    data: {
+      name,
+      phone,
+      villageId: village.id,
+      login: { create: { passwordHash } },
+      // A first field, so the farmer can book straight away
+      fields: { create: { name: "My field", villageId: village.id, districtId: village.districtId, acres, enteredValue: acres, enteredUnit: "ACRE", crop } },
+    },
+    select: loginFarmer,
+  });
+  return session(farmer);
+}
+
 export async function setPassword(farmerId: string, password: string) {
   const passwordHash = await bcrypt.hash(password, 10);
   await prisma.farmerLogin.upsert({ where: { farmerId }, create: { farmerId, passwordHash }, update: { passwordHash } });

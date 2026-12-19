@@ -35,9 +35,9 @@ export interface NewUser {
 }
 
 export async function createUser(createdBy: Role, { password, ...data }: NewUser) {
-  if (createdBy !== "OWNER" && (data.role === "OWNER" || data.role === "MANAGER")) {
-    throw new HttpError(403, "Only the owner can add an owner or manager");
-  }
+  // Staff accounts are fixed: only the owner can add a staff member, and never another owner
+  if (createdBy !== "OWNER") throw new HttpError(403, "Only the owner can add staff");
+  if (data.role === "OWNER") throw new HttpError(403, "There is only one owner account");
   const passwordHash = await bcrypt.hash(password, 10);
   return orConflict(
     prisma.user.create({ data: { ...data, passwordHash }, select: staffUser }),

@@ -314,15 +314,9 @@ const opDirect = {
 
 export const api = {
   auth: {
-    register: (input: RegisterInput): Promise<{ token: string; user: User }> => {
-      if (live('auth')) return Promise.reject({ error: 'Ask the owner or manager to add you. There is no public sign-up.' })
-      if (mockUsers().some((u) => u.phone === input.phone))
-        return Promise.reject({ error: 'An account with this phone number already exists' })
-      const user = { id: Date.now(), name: input.name, phone: input.phone, role: input.role }
-      const saved = JSON.parse(localStorage.getItem(MOCK_USERS_KEY) ?? '[]')
-      localStorage.setItem(MOCK_USERS_KEY, JSON.stringify([...saved, { ...user, password: input.password }]))
-      return wait({ token: `mock-${user.id}`, user })
-    },
+    // Staff accounts are fixed. Only farmers can sign up, in the farmer app
+    register: (_input: RegisterInput): Promise<{ token: string; user: User }> =>
+      Promise.reject({ error: 'Staff accounts cannot be created here. Farmers can sign up on the farmer login.' }),
     login: (phone: string, password: string): Promise<{ token: string; user: User }> => {
       if (live('auth'))
         return post<{ token: string; user: User }>('/auth/login', { phone, password }).then((r) => {
