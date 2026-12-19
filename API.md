@@ -1135,7 +1135,7 @@ File: `dashboard.ts`
   "machines": [{ "machineId": "mac_tractor1", "name": "Tractor 1", "type": "TRACTOR_ROTAVATOR", "income": 86000, "cost": 31200, "pct": 86, "idle": false }],
   "duesByVillage": [{ "villageId": "vil_sanwer", "villageName": "Sanwer", "amount": 24300 }],
   "split": { "cash": 182000, "upi": 191700, "credit": 96500 },
-  "lostDemand": { "farmers": 14, "type": "SEED_DRILL", "amount": 37800, "paybackDays": 34 },
+  "lostDemand": { "farmers": 14, "type": "SEED_DRILL", "amount": 37800, "paybackDays": 34, "paybackNote": null },
   "topDebtors": [{ "farmerId": "far_kailash", "name": "Kailash Mandloi", "amount": 10800 }]
 }
 ```
@@ -1143,7 +1143,7 @@ File: `dashboard.ts`
 #### GET /api/dashboard/lost-demand
 - **Auth:** OWNER
 - **Request:** `?period=season`
-- **Response 200:** `[{ "type": "SEED_DRILL", "farmers": 14, "avgJobValue": 2700, "amount": 37800, "purchasePrice": 95000, "paybackDays": 34 }]`, one row per machine type, most farmers first. `avgJobValue` is over all billed jobs. `paybackDays` = purchase price / (lost income + average profit of one such machine, per day of the period), `null` without a purchase price or profit.
+- **Response 200:** `[{ "type": "SEED_DRILL", "farmers": 14, "avgJobValue": 2700, "amount": 37800, "purchasePrice": 95000, "paybackDays": 34, "paybackNote": null }]`, one row per machine type, most farmers first. `avgJobValue` is over all billed jobs. `paybackDays` = purchase price / (lost income + average profit of one such machine, per day of the period), rounded up. Above 365 days, or when there is no income to pay it back, `paybackDays` is `null` and `paybackNote` is `"won't pay back within a year"`. Without a purchase price both are `null`.
 
 #### GET /api/messages
 - **Auth:** Staff. *Paged*, newest first.

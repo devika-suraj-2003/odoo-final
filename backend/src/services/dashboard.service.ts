@@ -102,6 +102,15 @@ type Numbers = Awaited<ReturnType<typeof machineNumbers>>;
 
 const MAX_PAYBACK_DAYS = 365;
 
+/** Days until one more machine has earned its price. Past a year there is only a note. */
+function paybackOf(purchasePrice: number | null, perDay: number) {
+  if (!purchasePrice) return { paybackDays: null, paybackNote: null };
+  const days = perDay > 0 ? Math.ceil(purchasePrice / perDay) : Infinity;
+  return days <= MAX_PAYBACK_DAYS
+    ? { paybackDays: days, paybackNote: null }
+    : { paybackDays: null, paybackNote: "won't pay back within a year" };
+}
+
 /** Farmers turned away because no machine was free, and how fast one more machine would pay for itself. */
 async function lostDemandOf(period: Period, charges: Charges, { rows, days }: Numbers) {
   const requests = await prisma.request.findMany({
@@ -119,10 +128,7 @@ async function lostDemandOf(period: Period, charges: Charges, { rows, days }: Nu
       const purchasePrice = Math.max(0, ...machines.map((m) => m.purchasePrice ?? 0)) || null;
       const profit = machines.length ? total(machines, (m) => m.income - m.cost) / machines.length : 0;
       const perDay = (amount + profit) / days;
-      const payback = purchasePrice && perDay > 0 ? Math.ceil(purchasePrice / perDay) : null;
-      // Past a year it is not a useful promise, so the card leaves the line out.
-      const paybackDays = payback !== null && payback <= MAX_PAYBACK_DAYS ? payback : null;
-      return { type, farmers, avgJobValue, amount, purchasePrice, paybackDays };
+      return { type, farmers, avgJobValue, amount, purchasePrice, ...paybackOf(purchasePrice, perDay) };
     })
     .sort((a, b) => b.farmers - a.farmers);
 }
@@ -181,7 +187,7 @@ export async function ownerDashboard(name: PeriodName) {
   ]);
   const { rows, cost } = numbers;
   const income = total(charges, (c) => c.amount);
-  const [{ farmers, type, amount, paybackDays }] = lost;
+  const [{ farmers, type, amount, paybackDays, paybackNote }] = lost;
 
   return {
     period: name,
@@ -202,7 +208,7 @@ export async function ownerDashboard(name: PeriodName) {
     split: {
       cash: total(charges, (c) => c.cash), upi: total(charges, (c) => c.upi), credit: total(charges, (c) => c.left),
     },
-    lostDemand: { farmers, type, amount, paybackDays },
+    lostDemand: { farmers, type, amount, paybackDays, paybackNote },
     topDebtors: owedBy(all, (c) => c.farmer)
       .slice(0, TOP_DEBTORS)
       .map((f) => ({ farmerId: f.id, name: f.name, amount: f.amount })),

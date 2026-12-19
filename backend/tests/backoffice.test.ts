@@ -77,7 +77,7 @@ async function clear() {
   await prisma.breakdown.deleteMany({ where: { machine: tagged } });
   await prisma.sparePart.deleteMany({ where: tagged });
   await prisma.emi.deleteMany({ where: { machine: tagged } });
-  await prisma.machine.updateMany({ where: tagged, data: { status: "AVAILABLE", engineHours: 0, lastServiceAtHours: 0 } });
+  await prisma.machine.updateMany({ where: tagged, data: { status: "AVAILABLE", engineHours: 0, lastServiceAtHours: 0, purchasePrice: 100_000 } });
   await prisma.farmer.updateMany({ where: tagged, data: { reliabilityScore: 60, reliabilityReason: null } });
 }
 beforeEach(clear);
@@ -427,7 +427,35 @@ it("lost demand: farmers turned away x the average job", async () => {
   const after = await row();
   expect(after.farmers - before.farmers).toBe(2); // the same farmer called twice
   expect(after.amount).toBe(after.farmers * after.avgJobValue);
-  expect(after.paybackDays).toEqual(expect.any(Number));
+});
+
+it("lost demand: payback days, or a note when it takes more than a year", async () => {
+  // "today" is one day long, so income and profit of the period are already per day.
+  const row = async () =>
+    (await call("get", "/dashboard/lost-demand?period=today", "OWNER")).body.find((r: { type: string }) => r.type === "HARVESTER");
+  const setPrice = (purchasePrice: number) => prisma.machine.update({ where: { id: ids.harvester }, data: { purchasePrice } });
+  await runJob("HARVESTER");
+
+  // The dearest harvester sets the price. Enough lost farmers let this test's own machine be the dearest one.
+  const { purchasePrice, avgJobValue } = await row();
+  const farmers = Math.ceil(purchasePrice / 100 / avgJobValue);
+  await prisma.request.createMany({
+    data: Array.from({ length: farmers }, () => ({
+      source: "CALL" as const, status: "CLOSED" as const, lostDemand: true, machineType: "HARVESTER" as const, note: tag, phone: phone(),
+    })),
+  });
+  const { machines } = (await call("get", "/dashboard/owner?period=today", "OWNER")).body;
+  const profits = machines
+    .filter((m: { type: string }) => m.type === "HARVESTER")
+    .map((m: { income: number; cost: number }) => m.income - m.cost);
+  const profit = profits.reduce((sum: number, p: number) => sum + p, 0) / profits.length;
+  const yearly = Math.floor(((await row()).amount + profit) * 365);
+  expect(yearly).toBeGreaterThan(purchasePrice);
+
+  await setPrice(yearly);
+  expect(await row()).toMatchObject({ purchasePrice: yearly, paybackDays: 365, paybackNote: null });
+  await setPrice(yearly + 1);
+  expect(await row()).toMatchObject({ purchasePrice: yearly + 1, paybackDays: null, paybackNote: "won't pay back within a year" });
 });
 
 it("today: late call backs, overdue tools and broken machines are alerts", async () => {
