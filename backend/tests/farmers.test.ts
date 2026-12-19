@@ -41,6 +41,7 @@ afterAll(async () => {
   await prisma.groupRate.deleteMany({ where: { group: { leader: farmer } } });
   await prisma.farmerGroup.deleteMany({ where: { leader: farmer } });
   await prisma.ledgerEntry.deleteMany({ where: { farmer } });
+  await prisma.reminder.deleteMany({ where: { farmer } });
   await prisma.field.deleteMany({ where: { farmer } });
   await prisma.farmer.deleteMany({ where: farmer });
   await prisma.village.deleteMany({ where: { name: tag } });

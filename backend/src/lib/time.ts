@@ -47,3 +47,15 @@ export function istWeek(at = new Date()) {
   const start = new Date(today.getTime() - sinceMonday * DAY);
   return { start, end: new Date(start.getTime() + 7 * DAY) };
 }
+
+/** The IST calendar month that contains `at`. The end is exclusive. */
+export function istMonthSpan(at = new Date()) {
+  const d = ist(at);
+  const first = (add: number) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + add, 1) - IST_OFFSET);
+  return { start: first(0), end: first(1) };
+}
+
+export const istYear = (at: Date) => ist(at).getUTCFullYear();
+
+/** "2026-06-20", the day in India. */
+export const istDateText = (at: Date) => ist(at).toISOString().slice(0, 10);

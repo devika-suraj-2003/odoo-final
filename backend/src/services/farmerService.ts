@@ -4,12 +4,13 @@ import { prisma } from "../lib/prisma";
 import { bookingInclude, toBooking } from "./bookingView";
 import { groupInclude, toGroup } from "./groupService";
 import { ledgerService } from "./ledgerService";
+import { rentalInclude, toRental } from "./tool.service";
 
 export const farmerInclude = { village: { select: { name: true } } } satisfies Prisma.FarmerInclude;
 type FarmerRow = Prisma.FarmerGetPayload<{ include: typeof farmerInclude }>;
 
 /** Adds villageName and the balance, with one ledger query for the whole list. */
-export async function toFarmers(rows: FarmerRow[]) {
+export async function toFarmers<T extends FarmerRow>(rows: T[]) {
   const balances = await ledgerService.balances(rows.map((f) => f.id));
   return rows.map(({ village, ...farmer }) => ({
     ...farmer,
@@ -54,7 +55,7 @@ export async function getFarmer(id: string) {
       fields: { orderBy: { createdAt: "asc" } },
       bookings: { include: bookingInclude, orderBy: { createdAt: "desc" } },
       group: { include: groupInclude },
-      toolRentals: { where: { inAt: null }, include: { tool: { select: { code: true } } }, orderBy: { dueAt: "asc" } },
+      toolRentals: { where: { inAt: null }, include: rentalInclude, orderBy: { dueAt: "asc" } },
       messages: { orderBy: { createdAt: "desc" }, take: 20 },
     },
   });
@@ -66,13 +67,7 @@ export async function getFarmer(id: string) {
     fields,
     bookings: bookings.map(toBooking),
     group: group && toGroup(group),
-    toolRentals: toolRentals.map(({ tool, ...r }) => ({
-      ...r,
-      toolCode: tool.code,
-      farmerName: farmer.name,
-      farmerPhone: farmer.phone,
-      lateDays: Math.max(0, Math.floor((Date.now() - r.dueAt.getTime()) / 86_400_000)),
-    })),
+    toolRentals: toolRentals.map(toRental),
     messages: messages.map((m) => ({ ...m, farmerName: farmer.name })),
   };
 }

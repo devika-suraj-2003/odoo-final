@@ -94,7 +94,7 @@ Password for all four: `demo123`
 
 So **balance = CHARGE + LATE_FEE - PAYMENT**, and for each returned tool DEPOSIT = DAMAGE + REFUND. The balance is never stored. `refType` is `Job` or `ToolRental`.
 
-A job charge is due 30 days after the farmer confirms the work.
+A job charge is due 30 days after the farmer confirms the work. Tool rent, late fees and extra damage are due 30 days after they are charged. Payments clear the oldest charge first.
 
 AFTER_MANDI is a promise, not money: it adds no row, and sets `method` and `dueDate` on the open charges. When the money arrives, record it as CASH or UPI.
 
@@ -130,7 +130,7 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 | `lib/errors` | `throw new HttpError(409, "message", { field: "reason" })` |
 | `lib/prisma` | `prisma`, and the type `Db` for an optional `tx` |
 | `services/messageService` | `create(farmerId, event, vars, tx?)` saves a message. Pass `{ phone }` instead of the id when the number may be unknown |
-| `services/ledgerService` | `charge(input, tx?)`, `payment(input, tx?)`, `balance(farmerId, tx?)`, `balances(farmerIds, tx?)` for lists |
+| `services/ledgerService` | `charge(input, tx?)` (due in 30 days if no `dueDate` is sent), `payment(input, tx?)`, `balance(farmerId, tx?)`, `balances(farmerIds, tx?)` for lists |
 | `services/pricingService` | `getRate(machineType, season, groupId?, tx?)`, `seasonFor(at?)` from a date, `cropSeason(crop)` without one |
 | `services/bookingView` | `bookingInclude` and `toBooking(row)` build the `Booking` shape |
 | `services/photoService` | `storePhoto(photo)` saves a data URL and returns the `/uploads/...` path. Check the input with `photo` from `lib/schemas` |
@@ -149,6 +149,7 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 - `Message.phone` is required: use the farmer's phone.
 - Give every EMI of one loan the same `lender` and `principal`.
 - `passbookToken` and `billToken` are generated automatically.
+- Create charges and payments with `ledgerService` where you can: it sets due dates, reminders and the reliability score. For older rows written directly, set `dueDate` and `createdAt`, and add one Reminder per farmer who owes, with `nextDate` = the due date of the oldest open charge.
 - Add one RateCard per machine type and season: 4 types x 2 seasons = 8 rows.
 - VillageDistance needs a row for each direction.
 - Soybean needs 100 mm since 1 June, so date the Indore readings (64 mm in total) after that.
@@ -690,7 +691,7 @@ Adds the CHARGE, updates engine hours, marks the booking DONE, sends BILL_READY 
 - **Response 200:** `JobBill`
 - **Errors:** 400 `{ "error": "Wrong code. Ask the farmer to read it again.", "details": { "otp": "wrong", "attemptsLeft": 2 } }`; **423** from the 3rd wrong code on (`details.otp` is `locked`: use ON_SCREEN, also after a corrected /end); 409 job not ended yet
 
-**How the bill is worked out:** HOUR bookings use `endMeter - startMeter`, minus stuck time if DHARTI pays. ACRE bookings use `acresDone`. `amount` = quantity x `rate`, rounded to whole rupees. If that is 0, no CHARGE is added. The engine hours of the machine and its tractor both go up by `endMeter - startMeter`.
+**How the bill is worked out:** HOUR bookings use `endMeter - startMeter`, minus stuck time if DHARTI pays. ACRE bookings use `acresDone`. `amount` = quantity x `rate`, rounded to whole rupees. If that is 0, no CHARGE is added. The meter belongs to the engine: the tractor, or the machine if it has none, gets `endMeter` as its engine hours. The hours of a pulled machine go up by `endMeter - startMeter`.
 
 ## Breakdown reporting
 
@@ -781,12 +782,12 @@ File: `ledger.ts`
 #### GET /api/khata
 - **Auth:** Staff
 - **Request:** `?villageId=vil_sanwer&search=shiv`
-- **Response 200:** array of `Farmer` plus `"oldestUnpaidDays": 34`, `"oldestDueDate": "2026-07-20T00:00:00.000Z"` and `"lastReminderAt": null`, highest balance first
+- **Response 200:** array of `Farmer` plus `"oldestUnpaidDays": 34`, `"oldestDueDate": "2026-07-20T00:00:00.000Z"` and `"lastReminderAt": null`, highest balance first. Farmers who owe nothing are in the list too, with 0 days and no due date
 
 #### GET /api/khata/reminders
 - **Auth:** Staff
 - **Response 200:** `[{ "id": "rem_1", "farmerId": "far_kailash", "farmerName": "Kailash Mandloi", "villageName": "Depalpur", "balance": 10800, "nextDate": "2026-07-27T00:00:00.000Z", "lastSentAt": null, "count": 0, "textHi": "राम राम Kailash Mandloi जी, आपका ₹10800 बाकी है।", "textEn": "Ram Ram Kailash Mandloi ji, Rs 10800 is pending." }]`
-- **Note:** the first reminder is on the due date, then every 7 days until paid.
+- **Note:** everyone who owes money, the next reminder first. `nextDate` is the due date of the oldest open charge, then 7 days after the last reminder, until paid. A payment or an AFTER_MANDI promise updates it.
 
 #### POST /api/khata/reminders
 - **Auth:** Staff
@@ -817,7 +818,7 @@ File: `ledger.ts`
 - **Auth:** Staff
 - **Request:** `{ "amount": 1350, "method": "UPI", "note": "Paid at the office" }`, or a promise `{ "method": "AFTER_MANDI", "expectedMandiDate": "2026-10-25T00:00:00.000Z" }`
 - **Response 201:** `{ "entry": LedgerEntry, "balance": 2550 }`. `entry` is `null` for AFTER_MANDI. CASH and UPI send PAYMENT_RECEIVED and update the reliability score.
-- **Errors:** 400 amount not above 0, or no `expectedMandiDate`; 404; 409 `{ "error": "More than the ₹2550 owed", "details": { "amount": "too_much", "balance": 2550 } }`
+- **Errors:** 400 amount not above 0, or no `expectedMandiDate`; 400 `{ "error": "More than the ₹2550 owed", "details": { "amount": "too_much", "balance": 2550 } }`; 404
 
 ## Small tools
 
@@ -837,6 +838,12 @@ File: `tools.ts`
   }]
 }
 ```
+
+#### POST /api/tools
+- **Auth:** Staff
+- **Request:** `{ "code": "SPR-05", "type": "SPRAYER" }`
+- **Response 201:** `{ "id": "tol_spr05", "code": "SPR-05", "type": "SPRAYER", "status": "IN_STORE" }`
+- **Errors:** 409 `details.code` already used
 
 #### GET /api/tools/overdue
 - **Auth:** Staff
@@ -868,7 +875,7 @@ File: `tools.ts`
 - **Response 200:** the tool
 - **Errors:** 404; 409 tool is OUT
 
-**Reliability score:** starts at 60, +5 for each on-time payment or return, -10 for each late one, always 0 to 100. Save the reason in `reliabilityReason`. It never changes the deposit.
+**Reliability score:** starts at 60, +5 for each on-time payment or return, -10 for each late one, always 0 to 100. A payment is late when the oldest open charge was past its due date. Save the reason in `reliabilityReason`. It never changes the deposit.
 
 ## Maintenance and parts
 
@@ -889,7 +896,7 @@ File: `maintenance.ts`
 
 #### POST /api/machines/:id/service
 - **Auth:** MECHANIC, Staff
-- **Request:** `{ "atHours": 1240.5, "notes": "Oil and filter", "parts": [{ "partId": "prt_filter", "qty": 1 }] }` (all optional; `atHours` defaults to the machine's engine hours)
+- **Request:** `{ "atHours": 1240.5, "notes": "Oil and filter", "parts": [{ "partId": "prt_filter", "qty": 1 }] }` (all optional; `atHours` defaults to the machine's engine hours and cannot be below the last service)
 - **Response 200:** `Machine`, with `lastServiceAtHours` updated and status AVAILABLE
 - **Errors:** 404; 409 not enough stock, or an open breakdown
 
@@ -909,6 +916,13 @@ File: `maintenance.ts`
   "status": "OPEN", "fixedAt": null, "affectedTokens": []
 }]
 ```
+
+#### POST /api/breakdowns
+**To be replaced** by POST /api/op/breakdown. It only saves the report and sets the machine to BROKEN: no booking is moved and no farmer is told. Do not build a screen on it.
+- **Auth:** Any role
+- **Request:** `{ "machineId": "mac_harvester1", "description": "Belt snapped mid-field", "partId": "prt_belt", "photoUrl": "data:image/jpeg;base64,..." }` (`partId` and `photoUrl` are optional)
+- **Response 201:** the saved row, without the joined names
+- **Errors:** 404
 
 #### PATCH /api/breakdowns/:id
 - **Auth:** MECHANIC, Staff
@@ -960,9 +974,9 @@ File: `diesel.ts`
 
 #### POST /api/op/diesel
 - **Auth:** OPERATOR, Staff
-- **Request:** `{ "machineId": "mac_tractor1", "jobId": "job_104", "litres": 32.5, "amount": 3055, "engineHours": 1243, "photoUrl": "data:image/jpeg;base64,..." }` (`jobId` and `engineHours` are optional)
+- **Request:** `{ "machineId": "mac_tractor1", "jobId": "job_104", "litres": 32.5, "amount": 3055, "engineHours": 1243, "photoUrl": "data:image/jpeg;base64,...", "at": "2026-06-20T03:20:00.000Z" }` (`jobId`, `engineHours` and `at` are optional; `at` is for a fill saved without signal)
 - **Response 201:** `{ "id": "dsl_1", "expectedLitres": 27, "flagged": true }`
-  - `expectedLitres` = hours worked since the last fill (from job meter readings) x `expectedLitresPerHour`. `flagged` means more than 20% above that.
+  - `expectedLitres` = hours worked since the last fill (from job meter readings) x `expectedLitresPerHour`. `flagged` means more than 20% above that. No hours since the last fill: `expectedLitres` is 0 and nothing is flagged. It is `null` for a machine without an engine.
   - If `engineHours` is above the machine's value, the machine is updated. DieselLog itself does not store it.
 - **Errors:** 400 litres or amount not above 0; 404
 
@@ -980,7 +994,7 @@ File: `diesel.ts`
 
 #### GET /api/diesel/leaks
 - **Auth:** Staff
-- **Response 200:** `[{ "machineId": "mac_tractor1", "machineName": "Tractor 1", "litres": 96, "hoursWorked": 16, "litresPerHour": 6, "expectedLitresPerHour": 4.5, "overPct": 33 }]`, only machines more than 20% above expected
+- **Response 200:** `[{ "machineId": "mac_tractor1", "machineName": "Tractor 1", "litres": 96, "hoursWorked": 16, "litresPerHour": 6, "expectedLitresPerHour": 4.5, "overPct": 33 }]`, only machines more than 20% above expected over this season
 
 ## Operator pay
 
@@ -988,12 +1002,34 @@ File: `payroll.ts`. Hours come from job meter readings. Pay = hours x `hourlyPay
 
 #### GET /api/op/pay
 - **Auth:** OPERATOR. Your own hours this week.
-- **Response 200:** `{ "hourlyPay": 120, "days": [{ "date": "2026-06-20T00:00:00.000Z", "hours": 8.5 }], "totalHours": 8.5, "amount": 1020, "payDay": "2026-06-27T00:00:00.000Z" }`
+- **Response 200:** `{ "hourlyPay": 120, "days": [{ "date": "2026-06-20T00:00:00.000Z", "hours": 8.5 }], "totalHours": 8.5, "amount": 1020, "payDay": "2026-06-27T00:00:00.000Z" }` (`days` has only days with work; `payDay` is the Saturday after the week)
 
 #### GET /api/payroll/week
 - **Auth:** Staff
 - **Request:** `?from=2026-06-15&to=2026-06-21` (default: this week, Monday to Sunday)
 - **Response 200:** `[{ "operatorId": "usr_gautham", "name": "Gautham", "hours": 50, "stuckMinutes": 45, "hourlyPay": 120, "amount": 6000, "paid": false, "paidAt": null }]`
+
+#### GET /api/payroll
+Saved payments, paid or not, newest first.
+- **Auth:** Staff. Takes `page` and `limit`.
+- **Request:** `?operatorId=usr_gautham` (optional)
+- **Response 200:** (`periodTo` is the moment after the last day)
+```json
+{
+  "items": [{
+    "id": "pay_1", "operatorId": "usr_gautham", "operatorName": "Gautham", "periodFrom": "2026-06-14T18:30:00.000Z", "periodTo": "2026-06-21T18:30:00.000Z",
+    "hours": 50, "amount": 6000, "paidAt": null, "createdAt": "2026-06-20T06:00:00.000Z"
+  }],
+  "total": 1
+}
+```
+
+#### POST /api/payroll/generate
+Saves what one operator earned without paying it. Again for the same period: the hours are counted again.
+- **Auth:** Staff
+- **Request:** `{ "operatorId": "usr_gautham", "from": "2026-06-15", "to": "2026-06-21" }` (dates optional, same default)
+- **Response 201:** one item of GET /api/payroll, with `paidAt` null
+- **Errors:** 404; 409 already paid for this period, or no hours
 
 #### POST /api/payroll/:operatorId/pay
 - **Auth:** Staff
@@ -1007,7 +1043,7 @@ File: `finance.ts`
 
 #### GET /api/finance/loans
 - **Auth:** OWNER
-- **Response 200:** one row per machine that has EMIs. `emis[].status` is `PAID`, `DUE` or `OVERDUE`. `coveragePct` is machine income this month / EMI this month. `lender` and `principal` can be `null`.
+- **Response 200:** one row per machine that has EMIs. `emis[].status` is `PAID`, `DUE` or `OVERDUE`. `coveragePct` is machine income this month / EMI this month, `null` in a month without an EMI. `lender` and `principal` can be `null`.
 ```json
 [{
   "machineId": "mac_tractor7", "machineName": "Tractor 7", "lender": "Mahindra Finance", "principal": 1300000, "emi": 31500, "months": 48, "paidMonths": 9,
@@ -1021,6 +1057,13 @@ File: `finance.ts`
 - **Request:** no body
 - **Response 200:** the updated row
 - **Errors:** 404 no EMIs for this machine; 409 all EMIs are paid
+
+#### POST /api/emis
+Adds one EMI to a machine's loan.
+- **Auth:** OWNER
+- **Request:** `{ "machineId": "mac_tractor7", "dueDate": "2026-07-05T00:00:00.000Z", "amount": 31500, "lender": "Mahindra Finance", "principal": 1300000 }` (`lender` and `principal` are optional: they are copied from the machine's last EMI)
+- **Response 201:** `{ "id": "emi_10", "machineId": "mac_tractor7", "lender": "Mahindra Finance", "principal": 1300000, "dueDate": "2026-07-05T00:00:00.000Z", "amount": 31500, "paidAt": null, "status": "DUE" }`
+- **Errors:** 404
 
 #### GET /api/finance/subsidies
 - **Auth:** OWNER
@@ -1057,7 +1100,7 @@ File: `finance.ts`
 - **Auth:** OWNER
 - **Request:** `{ "rates": { ... }, "bigha": [{ "districtId": "dis_indore", "bighaToAcre": 0.25 }] }`
 - **Response 200:** same as GET
-- **Note:** only `rates` and `bigha` can be saved. `season` comes from today's date; `toolRate`, `deposit` and `rainThreshold` are fixed. Existing bookings and fields keep their old rate and acres.
+- **Note:** only `rates` and `bigha` can be saved. Send only what changed if you like. `season` comes from today's date; `toolRate`, `deposit` and `rainThreshold` are fixed. Existing bookings and fields keep their old rate and acres.
 - **Errors:** 400 rates and bigha must be above 0; 404 district
 
 ## Dashboard and messages
@@ -1066,7 +1109,7 @@ File: `dashboard.ts`
 
 #### GET /api/dashboard/today
 - **Auth:** Staff
-- **Response 200:** (`jobs` are today's `Booking` objects; alert `kind` is BREAKDOWN, SERVICE_DUE, LOW_STOCK, TOOL_OVERDUE or CALLBACK_LATE, which means a request is not called back within 2 hours)
+- **Response 200:** (`unpaidThisWeek` is what is still owed from this week's charges; `jobs` are today's `Booking` objects; alert `kind` is BREAKDOWN, SERVICE_DUE, LOW_STOCK, TOOL_OVERDUE or CALLBACK_LATE, which means a request is not called back within 2 hours)
 ```json
 {
   "bookingsToday": 9, "machinesOut": 6, "toolsOverdue": 4, "unpaidThisWeek": 38400,
@@ -1078,7 +1121,7 @@ File: `dashboard.ts`
 #### GET /api/dashboard/owner
 - **Auth:** OWNER
 - **Request:** `?period=season` (`today`, `week` or `season`; default `season`)
-- **Response 200:** (`cost` = diesel + operator pay; parts have no price in the database. `income` is charged work, `split.credit` is what is still owed.)
+- **Response 200:** (`cost` = diesel + operator pay; parts have no price in the database. `income` is everything charged in the period: jobs, tool rent, late fees and extra damage. `split` says how that income was paid, `credit` is the part still owed. `outstanding`, `duesByVillage` and `topDebtors` are all dues up to now. `days` is always the last 14 days. A job's income and pay belong to the machine, not to the tractor that pulled it. `pct` is booked hours / 13 working hours a day. `lostDemand` is the first row of /dashboard/lost-demand.)
 ```json
 {
   "period": "season", "income": 470200, "cost": 188400, "profit": 281800, "outstanding": 96500,
@@ -1096,7 +1139,7 @@ File: `dashboard.ts`
 #### GET /api/dashboard/lost-demand
 - **Auth:** OWNER
 - **Request:** `?period=season`
-- **Response 200:** `[{ "type": "SEED_DRILL", "farmers": 14, "avgJobValue": 2700, "amount": 37800, "purchasePrice": 95000, "paybackDays": 34 }]`, one row per machine type. `paybackDays` is `null` without a purchase price.
+- **Response 200:** `[{ "type": "SEED_DRILL", "farmers": 14, "avgJobValue": 2700, "amount": 37800, "purchasePrice": 95000, "paybackDays": 34 }]`, one row per machine type, most farmers first. `avgJobValue` is over all billed jobs. `paybackDays` = purchase price / (lost income + average profit of one such machine, per day of the period), `null` without a purchase price or profit.
 
 #### GET /api/messages
 - **Auth:** Staff. *Paged*, newest first.

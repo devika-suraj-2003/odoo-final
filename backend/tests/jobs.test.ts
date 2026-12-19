@@ -53,6 +53,7 @@ async function clear() {
   await prisma.booking.deleteMany({ where: { farmer: tagged } });
   await prisma.ledgerEntry.deleteMany({ where: { farmer: tagged } });
   await prisma.message.deleteMany({ where: { farmer: tagged } });
+  await prisma.reminder.deleteMany({ where: { farmer: tagged } });
 }
 beforeEach(async () => {
   await clear();
@@ -121,7 +122,7 @@ it("rotavator: start, end and the right code make one charge from the meter hour
   expect(rest).toHaveLength(0);
   expect(charge).toMatchObject({ kind: "CHARGE", amount: 2500, refType: "Job", refId: confirmed.body.booking.job.id });
   expect(charge.note).toContain("2.5 hours x Rs 1000");
-  expect(await engineHours(ids.tractor)).toBe(102.5);
+  expect(await engineHours(ids.tractor)).toBe(103); // the end reading
   expect(await events()).toEqual(["OPERATOR_ON_WAY", "JOB_OTP", "BILL_READY"]);
   const bill = await prisma.message.findFirstOrThrow({ where: { farmerId: ids.farmer, event: "BILL_READY" } });
   expect(bill.textEn).toContain(`/bill/${billToken}`);
@@ -136,7 +137,7 @@ it("seed drill: bills the acres, and adds the hours to the drill and its tractor
   await send(id, "confirm", { otp: await otpOf(id) });
   expect((await charges()).map((c) => c.amount)).toEqual([2250]);
   expect(await engineHours(ids.drill)).toBe(102.5);
-  expect(await engineHours(ids.tractor)).toBe(102.5);
+  expect(await engineHours(ids.tractor)).toBe(103); // the end reading
 });
 
 it("takes stuck time off the hours when Dharti pays, and bills it when the farmer pays", async () => {
@@ -235,7 +236,7 @@ it("offline: every step can be sent twice, with the phone's time, and bills once
   expect(again[2].body).toMatchObject({ amount: 2500, booking: { status: "DONE" } });
 
   expect(await charges()).toHaveLength(1);
-  expect(await engineHours(ids.tractor)).toBe(102.5);
+  expect(await engineHours(ids.tractor)).toBe(103); // the end reading
   expect(await events()).toEqual(["OPERATOR_ON_WAY", "JOB_OTP", "BILL_READY"]);
   expect(again[2].body.booking.job).toMatchObject({ startedAt: times.start, endedAt: times.end, confirmedAt: times.confirm });
 });

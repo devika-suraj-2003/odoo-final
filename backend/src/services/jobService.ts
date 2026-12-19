@@ -1,7 +1,7 @@
 // The operator's phone: start, stuck, end, confirm. The bill comes only from what is recorded here.
 // A phone without signal sends its actions later, sometimes twice, so start, end and confirm are safe to repeat.
 import { randomInt } from "node:crypto";
-import { Prisma, type StuckPaidBy } from "@prisma/client";
+import { Prisma, type Job, type StuckPaidBy, type Unit } from "@prisma/client";
 import { ACRES_WARNING, OTP_TRIES, PAYMENT_DAYS } from "../lib/config";
 import { HttpError } from "../lib/errors";
 import { prisma, type Db } from "../lib/prisma";
@@ -78,13 +78,19 @@ function happenedAt(at?: Date, after?: Date | null) {
 
 // ---------- The bill ----------
 
+/** The hours or acres the farmer pays for. Only for a job with an end reading. */
+export function billQuantity(unit: Unit, job: Pick<Job, "startMeter" | "endMeter" | "acresDone" | "stuckMinutes" | "stuckPaidBy">) {
+  if (unit !== "HOUR") return job.acresDone!;
+  const unpaidHours = job.stuckPaidBy === "FARMER" ? 0 : new Prisma.Decimal(job.stuckMinutes).div(60);
+  return Prisma.Decimal.max(0, job.endMeter!.minus(job.startMeter).minus(unpaidHours));
+}
+
 /** Only for a job with an end reading. */
 function billOf({ unit, rate, field, job }: JobRow) {
   const { startMeter, endMeter, acresDone, stuckMinutes } = job!;
   const hours = endMeter!.minus(startMeter);
   const stuckPaidBy = job!.stuckPaidBy ?? "DHARTI";
-  const unpaidHours = stuckPaidBy === "DHARTI" ? new Prisma.Decimal(stuckMinutes).div(60) : 0;
-  const quantity = unit === "HOUR" ? Prisma.Decimal.max(0, hours.minus(unpaidHours)) : acresDone!;
+  const quantity = billQuantity(unit, job!);
 
   const tooFar = acresDone!.minus(field.acres).abs().gt(field.acres.times(ACRES_WARNING));
   return {
@@ -300,8 +306,14 @@ export async function confirmJob(id: string, input: ConfirmInput, user: AuthUser
       const charge = { farmerId: row.farmerId, amount: bill.amount, note: chargeNote(row, bill), dueDate };
       await ledgerService.charge({ ...charge, refType: "Job", refId: job.id }, tx);
     }
-    for (const machineId of [row.machineId, row.tractorId]) {
-      if (machineId) await tx.machine.update({ where: { id: machineId }, data: { engineHours: { increment: bill.hours } } });
+    // The meter was read on the engine. A diesel fill during the job may have moved it already, so never add to it.
+    const engineId = row.tractorId ?? row.machineId;
+    if (engineId) {
+      const engineHours = job.endMeter!;
+      await tx.machine.updateMany({ where: { id: engineId, engineHours: { lt: engineHours } }, data: { engineHours } });
+    }
+    if (row.tractorId && row.machineId) {
+      await tx.machine.update({ where: { id: row.machineId }, data: { engineHours: { increment: bill.hours } } });
     }
     if (row.machineType === "HARVESTER") await strawReaperService.onHarvestDone(saved, tx);
 

@@ -1,121 +1,139 @@
-import { SubsidyStatus } from '@prisma/client';
-import { prisma } from '../lib/prisma';
-import { HttpError } from '../lib/errors';
+// Owner: Gautham. Loan instalments and the 40% subsidy, for the owner.
+import type { Emi, Prisma, SubsidyStatus } from "@prisma/client";
+import { SUBSIDY_SHARE } from "../lib/config";
+import { HttpError } from "../lib/errors";
+import { prisma } from "../lib/prisma";
+import { istDay, istMonthSpan } from "../lib/time";
+import { lockRows } from "./calendar";
 
-export const financeService = {
-  // EMIs
-  async listEmis(machineId?: string, unpaidOnly = false) {
-    const items = await prisma.emi.findMany({
-      where: {
-        ...(machineId ? { machineId } : {}),
-        ...(unpaidOnly ? { paidAt: null } : {}),
-      },
-      include: {
-        machine: { select: { id: true, name: true, type: true } },
-      },
-      orderBy: { dueDate: 'asc' },
-    });
+// ---------- Loans ----------
 
-    const totalUnpaid = items
-      .filter((e) => !e.paidAt)
-      .reduce((sum, e) => sum + e.amount, 0);
+const emiStatus = ({ paidAt, dueDate }: Pick<Emi, "paidAt" | "dueDate">) =>
+  paidAt ? "PAID" : dueDate < istDay().start ? "OVERDUE" : "DUE";
 
-    return { items, total: items.length, totalUnpaid };
-  },
+/** What the jobs of one machine were billed this month. */
+async function incomeThisMonth(machineId: string) {
+  const { start, end } = istMonthSpan();
+  const jobs = await prisma.job.findMany({
+    where: { booking: { machineId }, confirmedAt: { not: null } },
+    select: { id: true },
+  });
+  const { _sum } = await prisma.ledgerEntry.aggregate({
+    where: { kind: "CHARGE", refType: "Job", refId: { in: jobs.map((j) => j.id) }, createdAt: { gte: start, lt: end } },
+    _sum: { amount: true },
+  });
+  return _sum.amount ?? 0;
+}
 
-  async createEmi(input: { machineId: string; dueDate: string; amount: number }) {
-    if (!Number.isInteger(input.amount) || input.amount <= 0) {
-      throw new HttpError(400, 'amount must be a positive integer in rupees');
-    }
+type LoanRow = Prisma.MachineGetPayload<{ include: { emis: true } }>;
 
-    const machine = await prisma.machine.findUnique({ where: { id: input.machineId } });
-    if (!machine) throw new HttpError(404, 'Machine not found');
+async function toLoan({ id, name, emis }: LoanRow) {
+  const { start, end } = istMonthSpan();
+  const next = emis.find((e) => !e.paidAt);
+  const current = next ?? emis[emis.length - 1];
+  const dueThisMonth = emis.filter((e) => e.dueDate >= start && e.dueDate < end).reduce((sum, e) => sum + e.amount, 0);
+  return {
+    machineId: id,
+    machineName: name,
+    lender: current.lender,
+    principal: current.principal,
+    emi: current.amount,
+    months: emis.length,
+    paidMonths: emis.filter((e) => e.paidAt).length,
+    nextDue: next?.dueDate ?? null,
+    // null in a month without an EMI
+    coveragePct: dueThisMonth ? Math.round(((await incomeThisMonth(id)) / dueThisMonth) * 100) : null,
+    emis: emis.map((e) => ({ id: e.id, dueDate: e.dueDate, amount: e.amount, paidAt: e.paidAt, status: emiStatus(e) })),
+  };
+}
 
-    return prisma.emi.create({
-      data: {
-        machineId: input.machineId,
-        dueDate: new Date(input.dueDate),
-        amount: input.amount,
-      },
-    });
-  },
+/** One row per machine that has EMIs. */
+export async function listLoans(machineId?: string) {
+  const machines = await prisma.machine.findMany({
+    where: { id: machineId, emis: { some: {} } },
+    include: { emis: { orderBy: { dueDate: "asc" } } },
+    orderBy: { name: "asc" },
+  });
+  return Promise.all(machines.map(toLoan));
+}
 
-  async payEmi(emiId: string) {
-    const emi = await prisma.emi.findUnique({ where: { id: emiId } });
-    if (!emi) throw new HttpError(404, 'EMI not found');
-    if (emi.paidAt) throw new HttpError(409, 'EMI already paid');
-
-    return prisma.emi.update({
-      where: { id: emiId },
-      data: { paidAt: new Date() },
-    });
-  },
-
-  /** Pays the oldest unpaid EMI of the machine. */
-  async payOldestEmi(machineId: string) {
-    const emis = await prisma.emi.findMany({ where: { machineId }, orderBy: { dueDate: 'asc' } });
-    if (!emis.length) throw new HttpError(404, 'This machine has no EMIs');
+export async function payOldestEmi(machineId: string) {
+  await prisma.$transaction(async (tx) => {
+    await lockRows(tx, "Machine", [machineId]);
+    const emis = await tx.emi.findMany({ where: { machineId }, orderBy: { dueDate: "asc" } });
+    if (!emis.length) throw new HttpError(404, "This machine has no EMIs");
     const next = emis.find((e) => !e.paidAt);
-    if (!next) throw new HttpError(409, 'All EMIs are paid');
-    return this.payEmi(next.id);
-  },
+    if (!next) throw new HttpError(409, "All EMIs of this machine are paid");
+    await tx.emi.update({ where: { id: next.id }, data: { paidAt: new Date() } });
+  });
+  return (await listLoans(machineId))[0];
+}
 
-  // 40% Subsidy Claims
-  async listSubsidies(status?: SubsidyStatus) {
-    const items = await prisma.subsidyClaim.findMany({
-      where: status ? { status } : undefined,
-      include: {
-        machine: { select: { id: true, name: true, type: true, purchasePrice: true } },
-      },
-      orderBy: { appliedAt: 'desc' },
-    });
+export interface EmiInput {
+  machineId: string;
+  dueDate: Date;
+  amount: number;
+  lender?: string;
+  principal?: number;
+}
 
-    const totalClaimed = items.reduce((sum, s) => sum + s.amount, 0);
-    const totalReceived = items
-      .filter((s) => s.status === 'RECEIVED')
-      .reduce((sum, s) => sum + s.amount, 0);
+/** Lender and principal are copied from the machine's other EMIs if left out. */
+export async function createEmi(data: EmiInput) {
+  const machine = await prisma.machine.findUnique({
+    where: { id: data.machineId },
+    include: { emis: { orderBy: { dueDate: "desc" }, take: 1 } },
+  });
+  if (!machine) throw new HttpError(404, "Machine not found", { machineId: "not found" });
+  const [last] = machine.emis;
+  const emi = await prisma.emi.create({
+    data: { ...data, lender: data.lender ?? last?.lender, principal: data.principal ?? last?.principal },
+    omit: { createdAt: true },
+  });
+  return { ...emi, status: emiStatus(emi) };
+}
 
-    return { items, total: items.length, totalClaimed, totalReceived };
-  },
+// ---------- Subsidy ----------
 
-  async createSubsidy(input: { machineId: string; amount?: number; appliedAt?: string }) {
-    const machine = await prisma.machine.findUnique({ where: { id: input.machineId } });
-    if (!machine) throw new HttpError(404, 'Machine not found');
+const claimInclude = { machine: { select: { name: true, purchasePrice: true } } } satisfies Prisma.SubsidyClaimInclude;
+const toClaim = ({ machine, createdAt: _createdAt, ...claim }: Prisma.SubsidyClaimGetPayload<{ include: typeof claimInclude }>) =>
+  ({ ...claim, machineName: machine.name, purchasePrice: machine.purchasePrice });
 
-    // Default to 40% of purchasePrice if amount not explicitly provided
-    const amount =
-      input.amount ??
-      (machine.purchasePrice ? Math.round(machine.purchasePrice * 0.4) : null);
+export async function listSubsidies() {
+  const claims = await prisma.subsidyClaim.findMany({ include: claimInclude, orderBy: { appliedAt: "desc" } });
+  return claims.map(toClaim);
+}
 
-    if (!amount || !Number.isInteger(amount) || amount <= 0) {
-      throw new HttpError(
-        400,
-        'amount is required (or machine must have purchasePrice for 40% calculation)'
-      );
+export const createSubsidy = (data: { machineId: string; scheme?: string; appliedAt: Date }) =>
+  prisma.$transaction(async (tx) => {
+    const { machineId } = data;
+    // Locked, so two clicks at once cannot both find no claim.
+    await lockRows(tx, "Machine", [machineId]);
+    const machine = await tx.machine.findUnique({ where: { id: machineId }, include: { subsidyClaims: true } });
+    if (!machine) throw new HttpError(404, "Machine not found", { machineId: "not found" });
+    if (machine.subsidyClaims.length) {
+      throw new HttpError(409, `${machine.name} already has a subsidy claim`, { machineId: "duplicate" });
     }
+    if (!machine.purchasePrice) {
+      throw new HttpError(409, `Add the purchase price of ${machine.name} first`, { machineId: "no purchase price" });
+    }
+    const amount = Math.round(machine.purchasePrice * SUBSIDY_SHARE);
+    return toClaim(await tx.subsidyClaim.create({ data: { ...data, amount }, include: claimInclude }));
+  });
 
-    return prisma.subsidyClaim.create({
-      data: {
-        machineId: machine.id,
-        amount,
-        status: 'APPLIED',
-        appliedAt: input.appliedAt ? new Date(input.appliedAt) : new Date(),
-      },
-    });
-  },
+/** The step before each status, and the date it sets. */
+const STEPS = {
+  APPROVED: { from: "APPLIED", date: "approvedAt" },
+  RECEIVED: { from: "APPROVED", date: "receivedAt" },
+} as const;
 
-  async updateSubsidyStatus(subsidyId: string, status: SubsidyStatus) {
-    const claim = await prisma.subsidyClaim.findUnique({ where: { id: subsidyId } });
-    if (!claim) throw new HttpError(404, 'Subsidy claim not found');
-
-    const now = new Date();
-    return prisma.subsidyClaim.update({
-      where: { id: subsidyId },
-      data: {
-        status,
-        approvedAt: status === 'APPROVED' ? now : claim.approvedAt,
-        receivedAt: status === 'RECEIVED' ? now : claim.receivedAt,
-      },
-    });
-  },
-};
+export async function moveSubsidy(id: string, status: SubsidyStatus) {
+  const step = status === "APPLIED" ? null : STEPS[status];
+  // The old status is part of the update, so two clicks at once cannot skip a step.
+  const { count } = step
+    ? await prisma.subsidyClaim.updateMany({ where: { id, status: step.from }, data: { status, [step.date]: new Date() } })
+    : { count: 0 };
+  const claim = await prisma.subsidyClaim.findUnique({ where: { id }, include: claimInclude });
+  if (!claim) throw new HttpError(404, "Subsidy claim not found");
+  if (!count) throw new HttpError(409, "A claim goes from APPLIED to APPROVED to RECEIVED", { status: `is ${claim.status}` });
+  return toClaim(claim);
+}

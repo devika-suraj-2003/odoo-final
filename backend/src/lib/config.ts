@@ -27,6 +27,18 @@ export const PAYMENT_DAYS = 30;
 export const TOOL_RATE = 300;
 export const TOOL_DEPOSIT = 1000;
 
+/** On every bill, for the UPI QR code. */
+export const UPI_ID = "dharti.agri@upi";
+
+/** A fill this much above what the hours explain may be a leak or theft. */
+export const DIESEL_LEAK = 0.2;
+
+/** Share of the purchase price that the government pays back. */
+export const SUBSIDY_SHARE = 0.4;
+
+/** A request must be called back within this time. */
+export const CALLBACK_HOURS = 2;
+
 /** Wrong codes before the farmer has to confirm on the operator's screen. */
 export const OTP_TRIES = 3;
 

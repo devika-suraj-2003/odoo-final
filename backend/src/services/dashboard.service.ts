@@ -1,208 +1,255 @@
-import { prisma } from '../lib/prisma';
-import { HttpError } from '../lib/errors';
-import { ledgerService } from './ledgerService';
+// Owner: Gautham. The manager's day and the owner's numbers.
+import { MachineType, type LedgerEntry } from "@prisma/client";
+import { CALLBACK_HOURS, WORKING_HOURS } from "../lib/config";
+import { prisma } from "../lib/prisma";
+import { DAY, HOUR, istDay, istMonthSpan, istParts, istWeek, seasonStart } from "../lib/time";
+import { machineLabel } from "../messages/format";
+import { bookingInclude, toBooking } from "./bookingView";
+import { settle } from "./ledgerHistory";
+import { oldestFirst } from "./ledgerService";
+import { listBreakdowns, listParts, listServiceDue } from "./maintenance.service";
+import { workedJobs, type Period } from "./payroll.service";
+import { listOverdue } from "./tool.service";
 
-export const dashboardService = {
-  async getOwnerDashboard() {
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const next7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+export type PeriodName = "today" | "week" | "season";
 
-    const [
-      machines,
-      tools,
-      openBreakdowns,
-      ledgerEntries,
-      dieselLogs,
-      unpaidEmis,
-      upcomingEmis,
-      unpaidPayroll,
-      subsidies,
-      activeBookings,
-      lostDemandCount,
-    ] = await Promise.all([
-      prisma.machine.findMany(),
-      prisma.tool.findMany(),
-      prisma.breakdown.count({ where: { status: 'OPEN' } }),
-      prisma.ledgerEntry.findMany(),
-      prisma.dieselLog.findMany({ where: { at: { gte: startOfMonth } } }),
-      prisma.emi.findMany({ where: { paidAt: null } }),
-      prisma.emi.findMany({
-        where: { paidAt: null, dueDate: { lte: next7Days } },
-        include: { machine: { select: { id: true, name: true } } },
-        orderBy: { dueDate: 'asc' },
-      }),
-      prisma.operatorPayment.findMany({ where: { paidAt: null } }),
-      prisma.subsidyClaim.findMany(),
-      prisma.booking.count({
-        where: { status: { in: ['CONFIRMED', 'IN_PROGRESS'] } },
-      }),
-      prisma.request.count({ where: { lostDemand: true } }),
-    ]);
+/** From the start of the day, week (Monday) or season up to the end of today. */
+function periodOf(name: PeriodName): Period {
+  const { start, end } = istDay();
+  return { start: { today: start, week: istWeek().start, season: seasonStart() }[name], end };
+}
 
-    let totalBilled = 0;
-    let totalCollected = 0;
-    let collectedThisMonth = 0;
+const inside = ({ start, end }: Period) => (at: Date) => at >= start && at < end;
+const total = <T>(rows: T[], amount: (row: T) => number) => rows.reduce((sum, row) => sum + amount(row), 0);
 
-    for (const e of ledgerEntries) {
-      if (e.kind === 'CHARGE' || e.kind === 'LATE_FEE') {
-        totalBilled += e.amount;
-      }
-      if (e.kind === 'PAYMENT') {
-        totalCollected += e.amount;
-        if (e.createdAt >= startOfMonth) {
-          collectedThisMonth += e.amount;
-        }
-      }
-    }
+// ---------- Income and cost ----------
 
-    const totalReceivables = Math.max(0, totalBilled - totalCollected);
-    const dieselSpendThisMonth = dieselLogs.reduce((sum, d) => sum + d.amount, 0);
-    const unpaidEmiTotal = unpaidEmis.reduce((sum, e) => sum + e.amount, 0);
-    const unpaidPayrollTotal = unpaidPayroll.reduce((sum, p) => sum + p.amount, 0);
+/** Every charge of every farmer, with how much of it is paid and the machine that did the work. */
+async function loadCharges() {
+  const [farmers, jobs] = await Promise.all([
+    prisma.farmer.findMany({
+      where: { ledgerEntries: { some: {} } },
+      select: {
+        id: true, name: true, village: { select: { id: true, name: true } }, ledgerEntries: { orderBy: oldestFirst },
+      },
+    }),
+    prisma.job.findMany({
+      where: { confirmedAt: { not: null } },
+      select: { id: true, booking: { select: { machineId: true, machineType: true } } },
+    }),
+  ]);
+  const work = new Map(jobs.map((j) => [j.id, j.booking]));
+  const workOf = (e: LedgerEntry) => (e.kind === "CHARGE" && e.refType === "Job" && e.refId ? work.get(e.refId) : undefined);
+  return farmers.flatMap(({ ledgerEntries, ...farmer }) =>
+    settle(ledgerEntries).charges.map(({ entry, cash, upi, left }) => ({
+      farmer, at: entry.createdAt, amount: entry.amount, cash, upi, left, work: workOf(entry),
+    })),
+  );
+}
+type Charges = Awaited<ReturnType<typeof loadCharges>>;
 
-    const subsidyPending = subsidies
-      .filter((s) => s.status !== 'RECEIVED')
-      .reduce((sum, s) => sum + s.amount, 0);
-    const subsidyReceived = subsidies
-      .filter((s) => s.status === 'RECEIVED')
-      .reduce((sum, s) => sum + s.amount, 0);
+/** Booked hours of each machine and tractor, counted only inside the period. */
+async function bookedHours({ start, end }: Period) {
+  const bookings = await prisma.booking.findMany({
+    where: { status: { in: ["CONFIRMED", "IN_PROGRESS", "DONE"] }, start: { lt: end }, end: { gt: start } },
+    select: { machineId: true, tractorId: true, start: true, end: true },
+  });
+  const hours = new Map<string, number>();
+  for (const b of bookings) {
+    const from = Math.max(b.start!.getTime(), start.getTime());
+    const to = Math.min(b.end!.getTime(), end.getTime());
+    for (const id of [b.machineId, b.tractorId]) if (id) hours.set(id, (hours.get(id) ?? 0) + (to - from) / HOUR);
+  }
+  return hours;
+}
 
-    const fleetSummary = {
-      total: machines.length,
-      available: machines.filter((m) => m.status === 'AVAILABLE').length,
-      busy: machines.filter((m) => m.status === 'BUSY').length,
-      broken: machines.filter((m) => m.status === 'BROKEN').length,
-      service: machines.filter((m) => m.status === 'SERVICE').length,
-      serviceDueSoon: machines.filter((m) => {
-        const remaining =
-          Number(m.lastServiceAtHours) + m.serviceIntervalHours - Number(m.engineHours);
-        return remaining <= 25;
-      }).length,
-    };
-
-    const toolsSummary = {
-      total: tools.length,
-      inStore: tools.filter((t) => t.status === 'IN_STORE').length,
-      out: tools.filter((t) => t.status === 'OUT').length,
-      damaged: tools.filter((t) => t.status === 'DAMAGED').length,
-    };
-
+/** A job's income and pay go to the machine that did the work, not to the tractor that pulled it. */
+async function machineNumbers(period: Period, charges: Charges) {
+  const [machines, fills, jobs, booked] = await Promise.all([
+    prisma.machine.findMany({ orderBy: { name: "asc" } }),
+    prisma.dieselLog.groupBy({
+      by: ["machineId"], where: { at: { gte: period.start, lt: period.end } }, _sum: { amount: true },
+    }),
+    workedJobs(period),
+    bookedHours(period),
+  ]);
+  const days = (period.end.getTime() - period.start.getTime()) / DAY;
+  const available = days * (WORKING_HOURS.close - WORKING_HOURS.open);
+  const pay = (job: (typeof jobs)[number]) => job.hours * job.hourlyPay;
+  const rows = machines.map(({ id, name, type, purchasePrice }) => {
+    const hours = booked.get(id) ?? 0;
+    const diesel = fills.find((f) => f.machineId === id)?._sum.amount ?? 0;
+    const income = total(charges.filter((c) => c.work?.machineId === id), (c) => c.amount);
     return {
-      money: {
-        totalBilled,
-        totalCollected,
-        collectedThisMonth,
-        totalReceivables,
-        dieselSpendThisMonth,
-        unpaidEmiTotal,
-        unpaidPayrollTotal,
-        subsidyPending,
-        subsidyReceived,
-      },
-      operations: {
-        activeBookings,
-        openBreakdowns,
-        lostDemandCount,
-      },
-      fleet: fleetSummary,
-      tools: toolsSummary,
-      upcomingEmis,
+      machineId: id,
+      name,
+      type,
+      purchasePrice,
+      income,
+      cost: Math.round(diesel + total(jobs.filter((j) => j.machineId === id), pay)),
+      pct: Math.min(100, Math.round((hours / available) * 100)),
+      idle: !hours && !income,
     };
-  },
+  });
+  return { rows, days, cost: Math.round(total(fills, (f) => f._sum.amount ?? 0) + total(jobs, pay)) };
+}
+type Numbers = Awaited<ReturnType<typeof machineNumbers>>;
 
-  async getLostDemand() {
-    const requests = await prisma.request.findMany({
-      where: { lostDemand: true },
-      include: {
-        farmer: { select: { id: true, name: true, phone: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+/** Farmers turned away because no machine was free, and how fast one more machine would pay for itself. */
+async function lostDemandOf(period: Period, charges: Charges, { rows, days }: Numbers) {
+  const requests = await prisma.request.findMany({
+    where: { lostDemand: true, machineType: { not: null }, createdAt: { gte: period.start, lt: period.end } },
+    select: { phone: true, machineType: true },
+  });
+  return Object.values(MachineType)
+    .map((type) => {
+      const farmers = new Set(requests.filter((r) => r.machineType === type).map((r) => r.phone)).size;
+      const jobs = charges.filter((c) => c.work?.machineType === type);
+      const avgJobValue = jobs.length ? Math.round(total(jobs, (c) => c.amount) / jobs.length) : 0;
+      const amount = farmers * avgJobValue;
 
-    const byMachineType: Record<string, number> = {};
-    for (const r of requests) {
-      const key = r.machineType ?? 'UNSPECIFIED';
-      byMachineType[key] = (byMachineType[key] ?? 0) + 1;
-    }
+      const machines = rows.filter((m) => m.type === type);
+      const purchasePrice = Math.max(0, ...machines.map((m) => m.purchasePrice ?? 0)) || null;
+      const profit = machines.length ? total(machines, (m) => m.income - m.cost) / machines.length : 0;
+      const perDay = (amount + profit) / days;
+      const paybackDays = purchasePrice && perDay > 0 ? Math.ceil(purchasePrice / perDay) : null;
+      return { type, farmers, avgJobValue, amount, purchasePrice, paybackDays };
+    })
+    .sort((a, b) => b.farmers - a.farmers);
+}
 
+export async function lostDemand(name: PeriodName) {
+  const period = periodOf(name);
+  const charges = await loadCharges();
+  const numbers = await machineNumbers(period, charges.filter((c) => inside(period)(c.at)));
+  return lostDemandOf(period, charges, numbers);
+}
+
+// ---------- Owner ----------
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const CHART_DAYS = 14;
+const TOP_DEBTORS = 5;
+
+async function chart(charges: Charges) {
+  const today = istDay();
+  const first = new Date(today.start.getTime() - (CHART_DAYS - 1) * DAY);
+  const bookings = await prisma.booking.findMany({
+    where: { status: { not: "CANCELLED" }, start: { gte: first, lt: today.end } },
+    select: { start: true },
+  });
+  return Array.from({ length: CHART_DAYS }, (_, i) => {
+    const day = istDay(new Date(first.getTime() + i * DAY));
+    const { day: date, month } = istParts(day.start);
     return {
-      items: requests,
-      total: requests.length,
-      byMachineType,
+      day: `${date} ${MONTHS[month - 1]}`,
+      revenue: total(charges.filter((c) => inside(day)(c.at)), (c) => c.amount),
+      bookings: bookings.filter((b) => inside(day)(b.start!)).length,
     };
-  },
+  });
+}
 
-  async getPublicPassbook(passbookToken: string) {
-    const farmer = await prisma.farmer.findUnique({
-      where: { passbookToken },
-      include: {
-        village: true,
-        fields: true,
-      },
-    });
-    if (!farmer) throw new HttpError(404, 'Passbook not found');
+/** What is owed per farmer or village, highest first. */
+function owedBy<T extends { id: string; name: string }>(charges: Charges, keyOf: (c: Charges[number]) => T) {
+  const groups = new Map<string, T & { amount: number }>();
+  for (const c of charges) {
+    const key = keyOf(c);
+    groups.set(key.id, { ...key, amount: (groups.get(key.id)?.amount ?? 0) + c.left });
+  }
+  return [...groups.values()].filter((g) => g.amount > 0).sort((a, b) => b.amount - a.amount);
+}
 
-    const [balance, bookings, toolRentals, ledgerEntries] = await Promise.all([
-      ledgerService.balance(farmer.id),
-      prisma.booking.findMany({
-        where: { farmerId: farmer.id },
-        include: {
-          machine: { select: { name: true, type: true } },
-          field: { select: { name: true, acres: true, crop: true } },
-          job: { select: { startMeter: true, endMeter: true, acresDone: true, endedAt: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.toolRental.findMany({
-        where: { farmerId: farmer.id },
-        include: { tool: { select: { code: true, type: true } } },
-        orderBy: { outAt: 'desc' },
-      }),
-      prisma.ledgerEntry.findMany({
-        where: { farmerId: farmer.id },
-        orderBy: { createdAt: 'desc' },
-      }),
-    ]);
+export async function ownerDashboard(name: PeriodName) {
+  const period = periodOf(name);
+  const month = istMonthSpan();
+  const all = await loadCharges();
+  const charges = all.filter((c) => inside(period)(c.at));
+  const numbers = await machineNumbers(period, charges);
+  const [days, lost, emis] = await Promise.all([
+    chart(all),
+    lostDemandOf(period, all, numbers),
+    prisma.emi.aggregate({ where: { dueDate: { gte: month.start, lt: month.end } }, _sum: { amount: true } }),
+  ]);
+  const { rows, cost } = numbers;
+  const income = total(charges, (c) => c.amount);
+  const [{ farmers, type, amount, paybackDays }] = lost;
 
-    return {
-      farmer: {
-        name: farmer.name,
-        phone: farmer.phone,
-        village: farmer.village?.name ?? null,
-        language: farmer.language,
-        reliabilityScore: farmer.reliabilityScore,
-        reliabilityReason: farmer.reliabilityReason,
-        billToken: farmer.billToken,
-      },
-      balance,
-      fields: farmer.fields.map((f) => ({
-        id: f.id,
-        name: f.name,
-        acres: Number(f.acres),
-        crop: f.crop,
-      })),
-      bookings: bookings.map((b) => ({
-        id: b.id,
-        token: b.token,
-        season: b.season,
-        machineType: b.machineType,
-        machineName: b.machine?.name ?? null,
-        fieldName: b.field.name,
-        crop: b.crop,
-        status: b.status,
-        start: b.start,
-        unit: b.unit,
-        rate: b.rate,
-        estQty: Number(b.estQty),
-        actualHours:
-          b.job && b.job.endMeter != null
-            ? Number((Number(b.job.endMeter) - Number(b.job.startMeter)).toFixed(2))
-            : null,
-        acresDone: b.job?.acresDone != null ? Number(b.job.acresDone) : null,
-      })),
-      toolRentals,
-      ledgerEntries,
-    };
-  },
-};
+  return {
+    period: name,
+    income,
+    cost,
+    profit: income - cost,
+    outstanding: total(all, (c) => c.left),
+    revenueMonth: total(all.filter((c) => inside(month)(c.at)), (c) => c.amount),
+    utilisation: rows.length ? Math.round(total(rows, (m) => m.pct) / rows.length) : 0,
+    emiThisMonth: emis._sum.amount ?? 0,
+    days,
+    byType: Object.values(MachineType).map((t) => ({
+      type: t, revenue: total(charges.filter((c) => c.work?.machineType === t), (c) => c.amount),
+    })),
+    machines: rows.map(({ purchasePrice: _price, ...machine }) => machine),
+    duesByVillage: owedBy(all, (c) => c.farmer.village)
+      .map((v) => ({ villageId: v.id, villageName: v.name, amount: v.amount })),
+    split: {
+      cash: total(charges, (c) => c.cash), upi: total(charges, (c) => c.upi), credit: total(charges, (c) => c.left),
+    },
+    lostDemand: { farmers, type, amount, paybackDays },
+    topDebtors: owedBy(all, (c) => c.farmer)
+      .slice(0, TOP_DEBTORS)
+      .map((f) => ({ farmerId: f.id, name: f.name, amount: f.amount })),
+  };
+}
+
+// ---------- Manager ----------
+
+async function alerts(now: Date) {
+  const [breakdowns, service, parts, tools, calls] = await Promise.all([
+    listBreakdowns("OPEN"),
+    listServiceDue(),
+    listParts(true),
+    listOverdue(),
+    prisma.request.findMany({
+      where: { status: "NEW", createdAt: { lt: new Date(now.getTime() - CALLBACK_HOURS * HOUR) } },
+      include: { farmer: { select: { name: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+  return [
+    ...breakdowns.map((b) => ({ id: b.id, kind: "BREAKDOWN", text: `${b.machineName}: ${b.description}`, at: b.at })),
+    ...calls.map((r) => ({
+      id: r.id, kind: "CALLBACK_LATE", at: r.createdAt,
+      text: `${r.farmer?.name ?? r.phone} is waiting for a call back${r.machineType ? ` about a ${machineLabel[r.machineType].en}` : ""}`,
+    })),
+    ...tools.map((r) => ({
+      id: r.id, kind: "TOOL_OVERDUE", text: `${r.toolCode} is late, with ${r.farmerName}`, at: r.dueAt,
+    })),
+    ...service.filter((s) => s.level === "RED").map((s) => ({
+      id: s.machineId, kind: "SERVICE_DUE", text: `${s.name}: service is ${s.overdueHours} hours overdue`, at: now,
+    })),
+    ...parts.map((p) => ({ id: p.id, kind: "LOW_STOCK", text: `${p.name}: ${p.stock} left, keep at least ${p.minStock}`, at: now })),
+  ];
+}
+
+export async function todayBoard() {
+  const now = new Date();
+  const { start, end } = istDay(now);
+  const week = istWeek(now);
+  const [bookings, running, charges, list] = await Promise.all([
+    prisma.booking.findMany({
+      where: { status: { not: "CANCELLED" }, start: { gte: start, lt: end } },
+      include: bookingInclude,
+      orderBy: { start: "asc" },
+    }),
+    prisma.booking.findMany({ where: { status: "IN_PROGRESS" }, select: { machineId: true, tractorId: true } }),
+    loadCharges(),
+    alerts(now),
+  ]);
+  return {
+    bookingsToday: bookings.length,
+    machinesOut: new Set(running.flatMap((b) => [b.machineId, b.tractorId]).filter(Boolean)).size,
+    toolsOverdue: list.filter((a) => a.kind === "TOOL_OVERDUE").length,
+    unpaidThisWeek: total(charges.filter((c) => inside(week)(c.at)), (c) => c.left),
+    jobs: bookings.map(toBooking),
+    alerts: list,
+  };
+}

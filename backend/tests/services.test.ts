@@ -52,7 +52,7 @@ it("ledger balance follows charges and payments, and rejects overpaying", () =>
     const paid = await ledgerService.payment({ farmerId, amount: 550, method: "UPI" }, tx);
     expect(paid).toMatchObject({ balance: 2000, entry: { kind: "PAYMENT", amount: 550 } });
 
-    await expect(ledgerService.payment({ farmerId, amount: 2001, method: "CASH" }, tx)).rejects.toMatchObject({ status: 409 });
+    await expect(ledgerService.payment({ farmerId, amount: 2001, method: "CASH" }, tx)).rejects.toMatchObject({ status: 400 });
     await expect(ledgerService.charge({ farmerId, amount: 10.5 }, tx)).rejects.toMatchObject({ status: 400 });
   }));
 

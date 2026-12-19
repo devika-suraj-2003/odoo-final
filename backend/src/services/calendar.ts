@@ -64,7 +64,7 @@ export async function loadTravel(tx: Db, villageIds: string[]): Promise<Travel> 
 }
 
 /** Locks the rows until the transaction ends, so two bookings can never check the same resource at once. */
-export async function lockRows(tx: Db, table: "Machine" | "User" | "Booking" | "District", ids: string[]) {
+export async function lockRows(tx: Db, table: "Machine" | "User" | "Booking" | "District" | "ToolRental", ids: string[]) {
   if (!ids.length) return;
   // Always in id order: two transactions that lock the same rows cannot deadlock.
   await tx.$queryRaw`SELECT id FROM ${Prisma.raw(`"${table}"`)} WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;

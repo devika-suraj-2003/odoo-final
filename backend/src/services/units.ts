@@ -10,3 +10,6 @@ export function toAcres(enteredValue: Num, enteredUnit: AreaUnit, bighaToAcre: N
   if (acres.lte(0)) throw new HttpError(400, "Field is too small", { enteredValue: "Must be more than 0 acres" });
   return acres;
 }
+
+/** Two decimals, the way acres, hours and litres are sent. */
+export const round2 = (value: number) => Math.round(value * 100) / 100;

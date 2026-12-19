@@ -12,41 +12,57 @@ import { rainTotals } from "./rainService";
 
 const WAITING: BookingStatus[] = ["WAITING_RAIN", "REQUESTED"];
 
+const loadBoard = (machineTypes?: MachineType[]) =>
+  prisma.booking.findMany({
+    where: {
+      machineType: { in: machineTypes },
+      OR: [
+        { status: { in: ["IN_PROGRESS", ...WAITING] } },
+        { status: "CONFIRMED", start: { gte: istDay().start } },
+      ],
+    },
+    select: {
+      id: true, token: true, season: true, machineType: true, status: true, start: true,
+      field: { select: { village: { select: { name: true } } } },
+    },
+    orderBy: [{ season: "asc" }, { token: "asc" }],
+  });
+
+/** The queue of one machine type in the order the board shows it: booked jobs by time, then the waiting tokens. */
+function inOrder(rows: Awaited<ReturnType<typeof loadBoard>>) {
+  return {
+    next: rows.filter((b) => b.status === "CONFIRMED").sort((a, b) => a.start!.getTime() - b.start!.getTime()),
+    waiting: rows.filter((b) => WAITING.includes(b.status)),
+  };
+}
+
+/** Place in the queue by booking id, 1 is next. Bookings that are not waiting are left out. */
+export async function queuePositions(machineTypes: MachineType[]): Promise<Map<string, number>> {
+  const rows = await loadBoard(machineTypes);
+  return new Map(
+    machineTypes.flatMap((type) => {
+      const { next, waiting } = inOrder(rows.filter((b) => b.machineType === type));
+      return [...next, ...waiting].map((b, i) => [b.id, i + 1] as const);
+    }),
+  );
+}
+
 /** The public token board. Only tokens and villages: no names, phones or ids. */
 export async function publicQueue() {
-  const [bookings, rain] = await Promise.all([
-    prisma.booking.findMany({
-      where: {
-        OR: [
-          { status: { in: ["IN_PROGRESS", ...WAITING] } },
-          { status: "CONFIRMED", start: { gte: istDay().start } },
-        ],
-      },
-      select: {
-        token: true, season: true, machineType: true, status: true, start: true,
-        field: { select: { village: { select: { name: true } } } },
-      },
-      orderBy: [{ season: "asc" }, { token: "asc" }],
-    }),
-    rainTotals(),
-  ]);
+  const [bookings, rain] = await Promise.all([loadBoard(), rainTotals()]);
 
   return {
     updatedAt: new Date(),
     rain: rain.map(({ districtName, mm }) => ({ districtName, mm, threshold: RAIN_THRESHOLD_MM })),
     queues: Object.values(MachineType).map((machineType) => {
       const rows = bookings.filter((b) => b.machineType === machineType);
+      const { next, waiting } = inOrder(rows);
       const entry = (b: (typeof rows)[number]) => ({ token: b.token, season: b.season, villageName: b.field.village.name });
       return {
         machineType,
         nowServing: rows.filter((b) => b.status === "IN_PROGRESS").map(entry),
-        next: rows
-          .filter((b) => b.status === "CONFIRMED")
-          .sort((a, b) => a.start!.getTime() - b.start!.getTime())
-          .map((b) => ({ ...entry(b), start: b.start })),
-        waiting: rows
-          .filter((b) => WAITING.includes(b.status))
-          .map((b) => ({ ...entry(b), reason: b.status === "WAITING_RAIN" ? "RAIN" : "SLOT" })),
+        next: next.map((b) => ({ ...entry(b), start: b.start })),
+        waiting: waiting.map((b) => ({ ...entry(b), reason: b.status === "WAITING_RAIN" ? "RAIN" : "SLOT" })),
       };
     }),
   };
