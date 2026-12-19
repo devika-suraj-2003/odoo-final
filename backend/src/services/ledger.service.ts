@@ -1,9 +1,10 @@
-import { Prisma, LedgerEntryKind, PaymentMethod } from '@prisma/client';
-import prisma from '../lib/prisma';
+import { Prisma, LedgerKind, PaymentMethod } from '@prisma/client';
+import { prisma } from '../lib/prisma';
 import { messageService } from './message.service';
+import { reliabilityService } from './reliability.service';
 
-const CHARGE_KINDS: LedgerEntryKind[] = ['CHARGE', 'DAMAGE', 'LATE_FEE'];
-const PAYMENT_KINDS: LedgerEntryKind[] = ['PAYMENT'];
+const CHARGE_KINDS: LedgerKind[] = ['CHARGE', 'DAMAGE', 'LATE_FEE'];
+const PAYMENT_KINDS: LedgerKind[] = ['PAYMENT'];
 
 export class AppError extends Error {
   constructor(public status: number, message: string, public details?: unknown) {
@@ -12,7 +13,7 @@ export class AppError extends Error {
 }
 
 export const ledgerService = {
-  async balance(farmerId: number, tx: Prisma.TransactionClient = prisma): Promise<number> {
+  async balance(farmerId: string, tx: Prisma.TransactionClient = prisma): Promise<number> {
     const entries = await tx.ledgerEntry.findMany({
       where: { farmerId },
       select: { kind: true, amount: true },
@@ -29,11 +30,11 @@ export const ledgerService = {
 
   async charge(
     data: {
-      farmerId: number;
+      farmerId: string;
       amount: number;
       kind?: 'CHARGE' | 'DAMAGE' | 'LATE_FEE';
-      refType: string;
-      refId: number;
+      refType?: string;
+      refId?: string;
       dueDate?: Date;
       note?: string;
     },
@@ -48,16 +49,16 @@ export const ledgerService = {
         farmerId: data.farmerId,
         kind: data.kind ?? 'CHARGE',
         amount: data.amount,
-        refType: data.refType,
-        refId: data.refId,
+        refType: data.refType ?? null,
+        refId: data.refId ?? null,
         dueDate: data.dueDate ?? null,
-        note: data.note ?? '',
+        note: data.note ?? null,
       },
     });
   },
 
   async payment(input: {
-    farmerId: number;
+    farmerId: string;
     amount: number;
     method: PaymentMethod;
     expectedMandiDate?: string;
@@ -73,7 +74,6 @@ export const ledgerService = {
 
       const currentBalance = await this.balance(input.farmerId, tx);
 
-      // AFTER_MANDI sets dueDate on open charges and schedules reminder
       if (input.method === 'AFTER_MANDI') {
         if (!input.expectedMandiDate) {
           throw new AppError(400, 'expectedMandiDate is required for AFTER_MANDI');
@@ -89,11 +89,19 @@ export const ledgerService = {
           data: { dueDate },
         });
 
-        await tx.reminder.upsert({
+        const existingReminder = await tx.reminder.findFirst({
           where: { farmerId: input.farmerId },
-          create: { farmerId: input.farmerId, nextDate: dueDate, count: 0 },
-          update: { nextDate: dueDate },
         });
+        if (existingReminder) {
+          await tx.reminder.update({
+            where: { id: existingReminder.id },
+            data: { nextDate: dueDate },
+          });
+        } else {
+          await tx.reminder.create({
+            data: { farmerId: input.farmerId, nextDate: dueDate, count: 0 },
+          });
+        }
 
         return {
           status: 'DEFERRED_TO_MANDI',
@@ -116,7 +124,6 @@ export const ledgerService = {
           amount: input.amount,
           method: input.method,
           refType: 'PAYMENT',
-          refId: 0,
           note: input.note ?? `Payment via ${input.method}`,
         },
       });
@@ -127,11 +134,13 @@ export const ledgerService = {
         await tx.reminder.deleteMany({ where: { farmerId: input.farmerId } });
       }
 
-      return { entry, balance: newBalance };
+      const reliability = await reliabilityService.recompute(input.farmerId, tx);
+
+      return { entry, balance: newBalance, reliability };
     });
   },
 
-  async getBill(farmerId: number) {
+  async getBill(farmerId: string) {
     const farmer = await prisma.farmer.findUnique({
       where: { id: farmerId },
       include: { village: true },
@@ -157,10 +166,13 @@ export const ledgerService = {
 
     const jobs = bookings.map((b) => {
       const hours =
-        b.job && b.job.endMeter != null && b.job.startMeter != null
-          ? Number((b.job.endMeter - b.job.startMeter).toFixed(2))
+        b.job && b.job.endMeter != null
+          ? Number((Number(b.job.endMeter) - Number(b.job.startMeter)).toFixed(2))
           : null;
-      const qty = b.unit === 'HOUR' ? (hours ?? b.estQty) : (b.job?.acresDone ?? b.estQty);
+      const qty =
+        b.unit === 'HOUR'
+          ? (hours ?? Number(b.estQty))
+          : (b.job?.acresDone != null ? Number(b.job.acresDone) : Number(b.estQty));
       const amount = Math.round(qty * b.rate);
       return {
         bookingId: b.id,
@@ -212,14 +224,14 @@ export const ledgerService = {
 
   async getPublicBillByToken(token: string) {
     const farmer = await prisma.farmer.findUnique({
-      where: { passbookToken: token },
+      where: { billToken: token },
       select: { id: true },
     });
     if (!farmer) throw new AppError(404, 'Bill not found');
     return this.getBill(farmer.id);
   },
 
-  async getKhata(villageId?: number) {
+  async getKhata(villageId?: string) {
     const farmers = await prisma.farmer.findMany({
       where: villageId ? { villageId } : undefined,
       include: {
@@ -252,6 +264,7 @@ export const ledgerService = {
           villageId: f.villageId,
           village: f.village?.name ?? null,
           reliabilityScore: f.reliabilityScore,
+          reliabilityReason: f.reliabilityReason,
           balance,
           oldestDue,
         };
@@ -288,7 +301,7 @@ export const ledgerService = {
     return { items: active, total: active.length };
   },
 
-  async sendReminder(farmerId: number) {
+  async sendReminder(farmerId: string) {
     const balance = await this.balance(farmerId);
     if (balance <= 0) {
       throw new AppError(400, 'Farmer has no pending balance');
@@ -297,11 +310,15 @@ export const ledgerService = {
     const now = new Date();
     const nextDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
-    const reminder = await prisma.reminder.upsert({
-      where: { farmerId },
-      create: { farmerId, nextDate, lastSentAt: now, count: 1 },
-      update: { nextDate, lastSentAt: now, count: { increment: 1 } },
-    });
+    const existing = await prisma.reminder.findFirst({ where: { farmerId } });
+    const reminder = existing
+      ? await prisma.reminder.update({
+          where: { id: existing.id },
+          data: { nextDate, lastSentAt: now, count: { increment: 1 } },
+        })
+      : await prisma.reminder.create({
+          data: { farmerId, nextDate, lastSentAt: now, count: 1 },
+        });
 
     await messageService.create(farmerId, 'PAYMENT_REMINDER', { amount: balance });
 

@@ -1,82 +1,73 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { toolsService } from '../services/tools.service';
-import { AppError } from '../services/ledger.service';
-import { requireRole } from '../middleware/auth';
+import { ToolStatus } from '@prisma/client';
+import { toolService } from '../services/tool.service';
 
 const router = Router();
 
+const createToolSchema = z.object({
+  code: z.string().min(1).max(50),
+  type: z.enum(['SPRAYER', 'PUMP']),
+});
+
 const checkoutSchema = z.object({
-  toolId: z.number().int().positive(),
-  farmerId: z.number().int().positive(),
+  toolId: z.string().min(1),
+  farmerId: z.string().min(1),
   days: z.number().int().positive(),
-  condition: z.string().min(1).max(255),
-  photo: z.string().min(1),
+  outCondition: z.string().min(1).max(255),
+  outPhoto: z.string().min(1),
+  deposit: z.number().int().nonnegative().optional(),
 });
 
 const checkinSchema = z.object({
-  condition: z.string().min(1).max(255),
-  photo: z.string().min(1),
-  damage: z.number().int().min(0),
+  inCondition: z.string().min(1).max(255),
+  inPhoto: z.string().optional(),
+  damage: z.number().int().nonnegative().optional(),
+  markDamaged: z.boolean().optional(),
 });
 
-function handleError(res: Response, err: unknown) {
-  if (err instanceof AppError) {
-    return res.status(err.status).json({ error: err.message, details: err.details });
-  }
-  console.error(err);
-  return res.status(500).json({ error: 'Internal server error' });
-}
-
-// GET /api/tools
-router.get('/tools', requireRole(['OWNER', 'MANAGER']), async (_req: Request, res: Response) => {
+// GET /api/tools?status=IN_STORE|OUT|DAMAGED
+router.get('/tools', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await toolsService.listTools();
+    const status =
+      typeof req.query.status === 'string' ? (req.query.status as ToolStatus) : undefined;
+    const data = await toolService.list(status);
     return res.json(data);
   } catch (err) {
-    return handleError(res, err);
+    return next(err);
   }
 });
 
-// GET /api/tools/overdue
-router.get('/tools/overdue', requireRole(['OWNER', 'MANAGER']), async (_req: Request, res: Response) => {
+// POST /api/tools
+router.post('/tools', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await toolsService.listOverdue();
-    return res.json(data);
+    const data = createToolSchema.parse(req.body);
+    const tool = await toolService.create(data);
+    return res.status(201).json(tool);
   } catch (err) {
-    return handleError(res, err);
+    return next(err);
   }
 });
 
-// POST /api/tools/checkout
-router.post('/tools/checkout', requireRole(['OWNER', 'MANAGER']), async (req: Request, res: Response) => {
-  const parsed = checkoutSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
-  }
+// POST /api/tool-rentals/checkout
+router.post('/tool-rentals/checkout', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const rental = await toolsService.checkout(parsed.data);
+    const data = checkoutSchema.parse(req.body);
+    const rental = await toolService.checkout(data);
     return res.status(201).json(rental);
   } catch (err) {
-    return handleError(res, err);
+    return next(err);
   }
 });
 
-// POST /api/tools/:rentalId/checkin
-router.post('/tools/:rentalId/checkin', requireRole(['OWNER', 'MANAGER']), async (req: Request, res: Response) => {
-  const rentalId = Number(req.params.rentalId);
-  if (!Number.isInteger(rentalId) || rentalId <= 0) {
-    return res.status(400).json({ error: 'Invalid rentalId' });
-  }
-  const parsed = checkinSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
-  }
+// POST /api/tool-rentals/:id/checkin
+router.post('/tool-rentals/:id/checkin', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await toolsService.checkin(rentalId, parsed.data);
+    const data = checkinSchema.parse(req.body);
+    const result = await toolService.checkin(String(req.params.id), data);
     return res.json(result);
   } catch (err) {
-    return handleError(res, err);
+    return next(err);
   }
 });
 

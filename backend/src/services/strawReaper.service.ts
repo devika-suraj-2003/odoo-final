@@ -1,68 +1,105 @@
-import prisma from '../lib/prisma';
-import { messageService } from './message.service';
-
-const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
+import { prisma } from '../lib/prisma';
+import { AppError } from './ledger.service';
 
 export const strawReaperService = {
-  // Called by Athul's job confirmation flow when a HARVESTER job is confirmed
-  async onHarvestDone(job: { id: number; bookingId: number; acresDone?: number | null }) {
-    const booking = await prisma.booking.findUnique({
-      where: { id: job.bookingId },
-      include: { farmer: true, field: true },
-    });
-
-    if (!booking || booking.machineType !== 'HARVESTER') {
-      return null;
-    }
-
-    const rateCard = await prisma.rateCard.findFirst({
-      where: { machineType: 'STRAW_REAPER' },
-      orderBy: { id: 'desc' },
-    });
-
-    const suggestedStart = new Date(Date.now() + TWO_DAYS_MS);
-    const estQty = job.acresDone ?? booking.estQty;
-
-    const suggestion = await prisma.booking.create({
-      data: {
-        token: `SR-${Date.now().toString().slice(-6)}`,
-        farmerId: booking.farmerId,
-        fieldId: booking.fieldId,
-        groupId: booking.groupId,
-        crop: booking.crop,
-        machineType: 'STRAW_REAPER',
-        start: suggestedStart,
-        travelMinutesBefore: 0,
-        unit: rateCard?.unit ?? 'ACRE',
-        rate: rateCard?.rate ?? 900,
-        estQty,
-        status: 'REQUESTED',
-        createdBy: booking.createdBy,
-      },
-    });
-
-    await messageService.create(booking.farmerId, 'STUBBLE_WARNING', {
-      fieldName: booking.field.name,
-      suggestedDate: suggestedStart.toISOString(),
-      bookingToken: suggestion.token,
-    });
-
-    return suggestion;
-  },
-
-  async getSuggestions() {
-    const items = await prisma.booking.findMany({
+  // List completed WHEAT HARVESTER jobs that don't yet have a suggested STRAW_REAPER booking
+  async listSuggestions() {
+    const jobs = await prisma.job.findMany({
       where: {
-        machineType: 'STRAW_REAPER',
-        status: 'REQUESTED',
+        endedAt: { not: null },
+        booking: {
+          machineType: 'HARVESTER',
+          crop: 'WHEAT',
+          status: 'DONE',
+        },
+        suggestedBookings: {
+          none: { machineType: 'STRAW_REAPER' },
+        },
       },
       include: {
-        farmer: { include: { village: true } },
-        field: true,
+        booking: {
+          include: {
+            farmer: { select: { id: true, name: true, phone: true } },
+            field: { select: { id: true, name: true, acres: true } },
+          },
+        },
       },
-      orderBy: { start: 'asc' },
+      orderBy: { endedAt: 'desc' },
     });
 
+    const items = jobs.map((j) => ({
+      jobId: j.id,
+      bookingId: j.bookingId,
+      endedAt: j.endedAt,
+      farmer: j.booking.farmer,
+      field: {
+        id: j.booking.field.id,
+        name: j.booking.field.name,
+        acres: Number(j.booking.field.acres),
+      },
+      acresDone: j.acresDone != null ? Number(j.acresDone) : Number(j.booking.field.acres),
+    }));
+
     return { items, total: items.length };
+  },
+
+  // Create a STRAW_REAPER booking linked to the completed WHEAT HARVESTER job
+  async createFromHarvesterJob(input: {
+    jobId: string;
+    createdBy: string;
+    start?: string;
+  }) {
+    const job = await prisma.job.findUnique({
+      where: { id: input.jobId },
+      include: {
+        booking: { include: { field: true } },
+        suggestedBookings: { where: { machineType: 'STRAW_REAPER' } },
+      },
+    });
+
+    if (!job) throw new AppError(404, 'Harvester job not found');
+    if (job.booking.machineType !== 'HARVESTER' || job.booking.crop !== 'WHEAT') {
+      throw new AppError(400, 'Straw reaper suggestion only applies to WHEAT HARVESTER jobs');
+    }
+    if (job.suggestedBookings.length > 0) {
+      throw new AppError(409, 'Straw reaper booking already created for this harvester job');
+    }
+
+    const rateCard = await prisma.rateCard.findUnique({
+      where: {
+        machineType_season: {
+          machineType: 'STRAW_REAPER',
+          season: job.booking.season,
+        },
+      },
+    });
+
+    const lastBooking = await prisma.booking.findFirst({
+      where: { machineType: 'STRAW_REAPER', season: job.booking.season },
+      orderBy: { token: 'desc' },
+      select: { token: true },
+    });
+
+    const nextToken = (lastBooking?.token ?? 0) + 1;
+    const estQty = job.acresDone != null ? Number(job.acresDone) : Number(job.booking.field.acres);
+
+    return prisma.booking.create({
+      data: {
+        token: nextToken,
+        season: job.booking.season,
+        farmerId: job.booking.farmerId,
+        fieldId: job.booking.fieldId,
+        groupId: job.booking.groupId,
+        crop: 'WHEAT',
+        machineType: 'STRAW_REAPER',
+        start: input.start ? new Date(input.start) : null,
+        unit: rateCard?.unit ?? 'ACRE',
+        rate: rateCard?.rate ?? 1200,
+        estQty,
+        status: 'REQUESTED',
+        suggestedFromJobId: job.id,
+        createdBy: input.createdBy,
+      },
+    });
   },
 };

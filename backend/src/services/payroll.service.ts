@@ -1,48 +1,86 @@
-import { Router, Request, Response } from 'express';
-import { z } from 'zod';
-import { dieselService } from '../services/diesel.service';
-import { AppError } from '../services/ledger.service';
-import { requireRole } from '../middleware/auth';
+import { prisma } from '../lib/prisma';
+import { AppError } from './ledger.service';
 
-const router = Router();
+export const payrollService = {
+  async list(operatorId?: string) {
+    const items = await prisma.operatorPayment.findMany({
+      where: operatorId ? { operatorId } : undefined,
+      include: {
+        operator: { select: { id: true, name: true, phone: true, hourlyPay: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
 
-const dieselLogSchema = z.object({
-  machineId: z.number().int().positive(),
-  jobId: z.number().int().positive().optional(),
-  litres: z.number().positive(),
-  amount: z.number().int().positive(),
-  photo: z.string().min(1),
-});
+    return {
+      items: items.map((p) => ({
+        ...p,
+        hours: Number(p.hours),
+      })),
+      total: items.length,
+    };
+  },
 
-function handleError(res: Response, err: unknown) {
-  if (err instanceof AppError) {
-    return res.status(err.status).json({ error: err.message, details: err.details });
-  }
-  console.error(err);
-  return res.status(500).json({ error: 'Internal server error' });
-}
+  async generate(input: { operatorId: string; periodFrom: string; periodTo: string }) {
+    const from = new Date(input.periodFrom);
+    const to = new Date(input.periodTo);
+    if (to <= from) {
+      throw new AppError(400, 'periodTo must be after periodFrom');
+    }
 
-// POST /api/diesel
-router.post('/diesel', requireRole(['OWNER', 'MANAGER', 'OPERATOR']), async (req: Request, res: Response) => {
-  const parsed = dieselLogSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
-  }
-  try {
-    const log = await dieselService.logFill(parsed.data);
-    return res.status(201).json(log);
-  } catch (err) {
-    return handleError(res, err);
-  }
-});
+    const operator = await prisma.user.findUnique({ where: { id: input.operatorId } });
+    if (!operator) throw new AppError(404, 'Operator not found');
+    if (operator.role !== 'OPERATOR') {
+      throw new AppError(400, 'User is not an operator');
+    }
 
-// GET /api/diesel/leaks
-router.get('/diesel/leaks', requireRole(['OWNER', 'MANAGER', 'MECHANIC']), async (_req: Request, res: Response) => {
-  try {
-    return res.json(await dieselService.detectLeaks());
-  } catch (err) {
-    return handleError(res, err);
-  }
-});
+    const bookings = await prisma.booking.findMany({
+      where: {
+        operatorId: operator.id,
+        status: 'DONE',
+        job: {
+          endedAt: { gte: from, lte: to },
+        },
+      },
+      include: { job: true },
+    });
 
-export default router;
+    let totalHours = 0;
+    for (const b of bookings) {
+      if (b.job && b.job.endMeter != null) {
+        const diff = Number(b.job.endMeter) - Number(b.job.startMeter);
+        if (diff > 0) totalHours += diff;
+      }
+    }
+
+    const hours = Number(totalHours.toFixed(2));
+    const amount = Math.round(hours * operator.hourlyPay);
+
+    const payment = await prisma.operatorPayment.create({
+      data: {
+        operatorId: operator.id,
+        periodFrom: from,
+        periodTo: to,
+        hours,
+        amount,
+      },
+      include: {
+        operator: { select: { id: true, name: true, hourlyPay: true } },
+      },
+    });
+
+    return { ...payment, hours: Number(payment.hours), jobCount: bookings.length };
+  },
+
+  async markPaid(paymentId: string) {
+    const existing = await prisma.operatorPayment.findUnique({ where: { id: paymentId } });
+    if (!existing) throw new AppError(404, 'Operator payment not found');
+    if (existing.paidAt) throw new AppError(409, 'Payment already marked as paid');
+
+    const updated = await prisma.operatorPayment.update({
+      where: { id: paymentId },
+      data: { paidAt: new Date() },
+    });
+
+    return { ...updated, hours: Number(updated.hours) };
+  },
+};
