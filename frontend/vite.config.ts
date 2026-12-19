@@ -6,5 +6,10 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
-  server: { host: true, port: 5173 },
+  server: {
+    host: true,
+    port: 5173,
+    // Sends /api calls to Athul's backend, so the browser never hits CORS
+    proxy: { '/api': 'http://localhost:4000' },
+  },
 })
