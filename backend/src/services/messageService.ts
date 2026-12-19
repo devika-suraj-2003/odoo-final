@@ -2,23 +2,24 @@
 import type { Message } from "@prisma/client";
 import { HttpError } from "../lib/errors";
 import { prisma, type Db } from "../lib/prisma";
+import type { Translated } from "../messages/format";
 import { templates, type MessageEvent } from "../messages/templates";
 
-export type MessageVars = Record<string, string | number>;
+export type MessageVars = Record<string, string | number | Translated>;
 
-function fill(text: string, event: MessageEvent, vars: MessageVars) {
-  return text.replace(/\{(\w+)\}/g, (_match, key: string) => {
+function fill(language: "hi" | "en", event: MessageEvent, vars: MessageVars) {
+  return templates[event][language].replace(/\{(\w+)\}/g, (_match, key: string) => {
     const value = vars[key];
     if (value === undefined) throw new Error(`Message ${event} needs {${key}}`);
-    return String(value);
+    return typeof value === "object" ? value[language] : String(value);
   });
 }
 
 /** Text only, nothing saved. For previews. */
 export function render(event: MessageEvent, vars: MessageVars) {
   return {
-    textHi: fill(templates[event].hi, event, vars),
-    textEn: fill(templates[event].en, event, vars),
+    textHi: fill("hi", event, vars),
+    textEn: fill("en", event, vars),
   };
 }
 

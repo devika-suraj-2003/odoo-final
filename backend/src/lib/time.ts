@@ -1,6 +1,13 @@
-// Times are stored in UTC, but "today" and "this month" mean the Indian day.
-const IST_OFFSET = 5.5 * 3_600_000;
-const DAY = 86_400_000;
+// Times are stored in UTC, but "today", "this month" and working hours mean Indian time.
+export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
+export const DAY = 24 * HOUR;
+const IST_OFFSET = 5.5 * HOUR;
+
+export const addMinutes = (at: Date, minutes: number) => new Date(at.getTime() + minutes * MINUTE);
+
+/** The same moment shifted so that the getUTC... methods read Indian time. */
+const ist = (at: Date) => new Date(at.getTime() + IST_OFFSET);
 
 /** Start and end (exclusive) of the IST day that contains `at`. */
 export function istDay(at = new Date()) {
@@ -8,5 +15,19 @@ export function istDay(at = new Date()) {
   return { start: new Date(start), end: new Date(start + DAY) };
 }
 
+/** A yyyy-mm-dd filter as the IST day it names. */
+export const istDate = (date: string) => istDay(new Date(`${date}T00:00:00+05:30`));
+
 /** 1 to 12 */
-export const istMonth = (at = new Date()) => new Date(at.getTime() + IST_OFFSET).getUTCMonth() + 1;
+export const istMonth = (at = new Date()) => ist(at).getUTCMonth() + 1;
+
+export function istParts(at: Date) {
+  const d = ist(at);
+  return { day: d.getUTCDate(), month: d.getUTCMonth() + 1, hour: d.getUTCHours(), minute: d.getUTCMinutes() };
+}
+
+/** The latest 1 June (IST) at or before `at`. */
+export function monsoonStart(at = new Date()) {
+  const year = ist(at).getUTCFullYear() - (istMonth(at) < 6 ? 1 : 0);
+  return new Date(Date.UTC(year, 5, 1) - IST_OFFSET);
+}

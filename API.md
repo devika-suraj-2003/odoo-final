@@ -69,7 +69,9 @@ Password for all four: `demo123`
 
 ### Business rules
 
-- **Season of a booking:** SOYBEAN is KHARIF, WHEAT is RABI. For OTHER, June to October is KHARIF and the rest is RABI.
+- **Season of a booking:** from its start date in India (today if it has none): June to October is KHARIF, the rest is RABI. The crop does not matter.
+- **End of a booking:** `end` if sent, otherwise from `estQty`. HOUR bookings: that many hours. ACRE bookings: SEED_DRILL 2, HARVESTER 2.5 and STRAW_REAPER 3 acres an hour.
+- **Working hours** for suggested times (`nextFree`, groups): 6:00 to 19:00 IST. A manager may still choose a start outside them.
 - **Tokens** count up per machine type and season. They never restart, not even in a new year.
 - **Rates:** the farmer's group rate if there is one, otherwise the RateCard for that machine type and season. Small tools are a fixed Rs 300 a day with a Rs 1,000 deposit.
 - **Tractor:** SEED_DRILL and STRAW_REAPER bookings also need a tractor.
@@ -126,9 +128,10 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 | `lib/prisma` | `prisma`, and the type `Db` for an optional `tx` |
 | `services/messageService` | `create(farmerId, event, vars, tx?)` saves a message. Pass `{ phone }` instead of the id when the number may be unknown |
 | `services/ledgerService` | `charge(input, tx?)`, `payment(input, tx?)`, `balance(farmerId, tx?)`, `balances(farmerIds, tx?)` for lists |
-| `services/pricingService` | `getRate(machineType, season, groupId?, tx?)`, `seasonFor(crop, at?)` |
+| `services/pricingService` | `getRate(machineType, season, groupId?, tx?)`, `seasonFor(at?)` |
 | `services/bookingView` | `bookingInclude` and `toBooking(row)` build the `Booking` shape |
-| `lib/schemas`, `lib/time` | zod pieces (`phone`, `id`, `paging`); `istDay(at?)` |
+| `lib/schemas`, `lib/time` | zod pieces (`phone`, `id`, `paging`); `istDay(at?)`, `istDate("2026-06-20")` |
+| `messages/format` | `machineLabel[type]`, `dateText(at)` and `timeText(at)` for {machine}, {date} and {time}. A value can be `{ hi, en }` when the two languages differ |
 | `services/strawReaperService` | `onHarvestDone(job, tx?)` |
 
 - Write full paths in your router: `ledgerRouter.get("/khata", requireAuth, ...)`.
@@ -200,7 +203,7 @@ Names and phone are joined. `job` is `null` until the operator starts. The OTP i
 {
   "id": "bkg_104", "token": 104, "season": "KHARIF", "farmerId": "far_shivram", "fieldId": "fld_shivram_1", "groupId": null,
   "crop": "SOYBEAN", "machineType": "SEED_DRILL", "machineId": "mac_drill1", "tractorId": "mac_tractor1", "operatorId": "usr_gautham",
-  "start": "2026-06-20T00:30:00.000Z", "end": "2026-06-20T02:45:00.000Z", "travelMinutesBefore": 25,
+  "start": "2026-06-20T00:30:00.000Z", "end": "2026-06-20T02:00:00.000Z", "travelMinutesBefore": 25,
   "unit": "ACRE", "rate": 900, "estQty": 3, "status": "DONE",
   "priceOverrideReason": null, "queueOverrideReason": null, "suggestedFromJobId": null,
   "createdBy": "usr_athul", "createdAt": "2026-06-12T06:10:00.000Z",
@@ -221,7 +224,15 @@ Names and phone are joined. `job` is `null` until the operator starts. The OTP i
 
 ### Clash
 
-`what` is `machine`, `tractor` or `operator`. `token`, `start` and `end` belong to the booking that is in the way. `token` is `null` when the reason is operator leave, or a machine that is BROKEN or in SERVICE; `start` and `end` are then `null` if unknown. `nextFree` is the earliest start where the whole job fits.
+`what` says what is in the way:
+
+| `what` | `name` | `token`, `start`, `end` |
+|---|---|---|
+| `machine`, `tractor`, `operator` | the one that is taken | of the other booking |
+| `leave` | the operator | `token` is `null`; start and end of the leave |
+| `status` | a machine or tractor that is BROKEN or in SERVICE | all `null` |
+
+Travel between villages counts as busy time. `nextFree` is the earliest start in the next 7 days where the whole job fits, with the machine, tractor and operator you sent. It is `null` if there is none, so choose another machine or operator.
 
 ```json
 {
@@ -255,8 +266,8 @@ Names and phone are joined. `job` is `null` until the operator starts. The OTP i
 {
   "id": "msg_1", "farmerId": "far_shivram", "farmerName": "Shivram Patel", "phone": "9893011122",
   "event": "BOOKING_CONFIRMED", "channel": "WHATSAPP", "status": "SENT",
-  "textHi": "राम राम Shivram Patel जी, आपका सीड ड्रिल 20/6 को 6:00 बजे आएगा। टोकन #104। - धरती",
-  "textEn": "Ram Ram Shivram Patel ji, your seed drill will come on 20/6 at 6:00. Token #104. - Dharti",
+  "textHi": "राम राम Shivram Patel जी, आपका सीड ड्रिल 20/6 को सुबह 6:00 बजे आएगा। टोकन #104। - धरती",
+  "textEn": "Ram Ram Shivram Patel ji, your seed drill will come on 20/6 at 6:00 AM. Token #104. - Dharti",
   "createdAt": "2026-06-12T06:10:00.000Z"
 }
 ```
@@ -369,7 +380,7 @@ File: `farmers.ts`
 
 #### GET /api/rates/quote
 - **Auth:** Staff. Live price on the booking form.
-- **Request:** `?farmerId=far_shivram&machineType=SEED_DRILL&crop=SOYBEAN&estQty=3`
+- **Request:** `?farmerId=far_shivram&machineType=SEED_DRILL&estQty=3&date=2026-06-20` (`date` sets the season, default today)
 - **Response 200:** `{ "rate": 850, "unit": "ACRE", "source": "GROUP", "season": "KHARIF", "amount": 2550 }` (`source` is `GROUP` or `STANDARD`)
 - **Errors:** 404 farmer, or no rate card for that season
 
@@ -429,12 +440,17 @@ File: `farmers.ts`
 File: `bookings.ts`
 
 #### GET /api/bookings
-- **Auth:** Staff. *Paged*, by start time.
+- **Auth:** Staff. *Paged*, by start time. `search` looks at the farmer's name and phone.
 - **Request:** `?date=2026-06-20&status=CONFIRMED&machineType=SEED_DRILL&farmerId=far_shivram`
 - **Response 200:** `{ "items": [Booking], "total": 1 }`
 
+#### GET /api/bookings/:id
+- **Auth:** Staff
+- **Response 200:** `Booking`
+- **Errors:** 404
+
 #### POST /api/bookings
-One booking per line. Send several lines for a sarpanch group; they run one after another with travel time between them.
+One booking per line. Send several lines for a sarpanch group; they run one after another with travel time between them, and what would end after 19:00 starts at 6:00 the next morning.
 - **Auth:** Staff
 - **Request:**
 ```json
@@ -446,6 +462,8 @@ One booking per line. Send several lines for a sarpanch group; they run one afte
 ```
   - `crop` comes from the field, and `unit` and `season` are set by the server.
   - Leave out `machineId`, `tractorId` or `operatorId` and the server picks a free one.
+  - `end` is optional, and only for a single line. Without `estQty`, an ACRE booking covers the whole field.
+  - With `groupId`, every farmer must be in that group. The rate always comes from the farmer's own group.
   - `rate` is optional. If it differs from the group or standard rate, `priceOverrideReason` is required and goes to the AuditLog.
   - `start: null` is only for soybean seed drill bookings waiting for rain. They are saved as WAITING_RAIN even if a start is sent.
   - `requestId` is optional and marks that request BOOKED.
@@ -455,13 +473,20 @@ One booking per line. Send several lines for a sarpanch group; they run one afte
   "bookings": [{ "id": "bkg_104", "token": 104, "status": "CONFIRMED" }],
   "messages": [{
     "farmerName": "Shivram Patel", "phone": "9893011122", "token": 104,
-    "textHi": "राम राम Shivram Patel जी, आपका सीड ड्रिल 20/6 को 6:00 बजे आएगा। टोकन #104।",
-    "textEn": "Ram Ram Shivram Patel ji, your seed drill will come on 20/6 at 6:00. Token #104."
+    "textHi": "राम राम Shivram Patel जी, आपका सीड ड्रिल 20/6 को सुबह 6:00 बजे आएगा। टोकन #104।",
+    "textEn": "Ram Ram Shivram Patel ji, your seed drill will come on 20/6 at 6:00 AM. Token #104."
   }]
 }
 ```
   `bookings` holds full `Booking` objects. In a group, check each `status` to see who got a slot and who is waiting for rain.
 - **Errors:** 400 missing start, `estQty` not above 0, or a changed rate without a reason; 404; 409 [Clash](#clash), and then no line is saved
+
+#### POST /api/bookings/bulk
+For a whole group. Each line gets its own next free time from `start`, with any free machine and operator. Tokens follow the order of the lines.
+- **Auth:** Staff
+- **Request:** `{ "groupId": "grp_sanwer", "machineType": "SEED_DRILL", "start": "2026-06-20T00:30:00.000Z", "lines": [{ "farmerId": "far_shivram", "fieldId": "fld_shivram_1", "estQty": 3 }], "rate": 850, "priceOverrideReason": null }` (`groupId`, `estQty` and `rate` are optional, as in POST /api/bookings)
+- **Response 201:** `{ "booked": [Booking], "waiting": [Booking], "messages": [] }` (`messages` as in POST /api/bookings). `waiting` has WAITING_RAIN bookings, and REQUESTED ones that found no free time in 7 days.
+- **Errors:** 400 and 404 as in POST /api/bookings. There is no clash.
 
 #### POST /api/bookings/check
 - **Auth:** Staff. Live check while the form is being filled; saves nothing.
@@ -474,19 +499,25 @@ One booking per line. Send several lines for a sarpanch group; they run one afte
 - **Response 200:**
 ```json
 {
-  "start": "2026-06-20T04:00:00.000Z", "end": "2026-06-20T06:15:00.000Z", "travelMinutesBefore": 25,
+  "start": "2026-06-20T04:00:00.000Z", "end": "2026-06-20T05:30:00.000Z", "travelMinutesBefore": 25,
   "machine": { "id": "mac_drill1", "name": "Seed Drill 1" }, "tractor": { "id": "mac_tractor1", "name": "Tractor 1" },
   "operator": { "id": "usr_gautham", "name": "Gautham" }
 }
 ```
-- **Errors:** 404 nothing free in the next 30 days
+- **Errors:** 404 nothing free in the next 7 days
+
+#### POST /api/bookings/:id/cancel
+- **Auth:** Staff. Frees the machine, tractor and operator. The reason goes to the AuditLog.
+- **Request:** `{ "reason": "Farmer sold the field" }`
+- **Response 200:** `Booking`
+- **Errors:** 400 reason missing; 404; 409 already started, done or cancelled
 
 #### PATCH /api/bookings/:id
-Move, reassign, confirm or cancel. Also used to book a straw reaper suggestion.
+Move, reassign or confirm. Also used to book a straw reaper suggestion.
 - **Auth:** Staff
 - **Request:** any of `{ "status": "CONFIRMED", "start": "2026-06-21T00:30:00.000Z", "machineId": "mac_drill2", "tractorId": "mac_tractor2", "operatorId": "usr_raju" }`
 - **Response 200:** `Booking`
-- **Errors:** 400 `status` can only be CONFIRMED or CANCELLED here (the operator's job sets IN_PROGRESS and DONE); 404; 409 [Clash](#clash), or the booking has already started
+- **Errors:** 400 `status` can only be CONFIRMED here (cancel has its own endpoint, and the operator's job sets IN_PROGRESS and DONE); 404; 409 [Clash](#clash), or the booking has already started
 
 #### PATCH /api/bookings/:id/stuck
 - **Auth:** Staff. The manager decides who pays for stuck time.
@@ -512,7 +543,7 @@ File: `bookings.ts`
   "id": "mac_tractor1", "name": "Tractor 1",
   "blocks": [
     { "kind": "TRAVEL", "start": "2026-06-20T00:05:00.000Z", "end": "2026-06-20T00:30:00.000Z", "label": "Betma to Sanwer", "booking": null },
-    { "kind": "BOOKING", "start": "2026-06-20T00:30:00.000Z", "end": "2026-06-20T02:45:00.000Z", "label": "#104 Shivram Patel", "booking": { "id": "bkg_104" } }
+    { "kind": "BOOKING", "start": "2026-06-20T00:30:00.000Z", "end": "2026-06-20T02:00:00.000Z", "label": "#104 Shivram Patel", "booking": { "id": "bkg_104" } }
   ]
 }]
 ```
@@ -621,16 +652,18 @@ File: `jobs.ts`. `:id` is the **booking** id. Operators can only open their own 
 #### POST /api/op/jobs/:id/end
 Saves the readings and sends the farmer a 4-digit OTP. Calling it again before the farmer confirms corrects the readings and sends a new OTP.
 - **Auth:** OPERATOR
-- **Request:** `{ "endMeter": 1243, "endMeterPhoto": "data:image/jpeg;base64,...", "acresDone": 3, "photoUrl": "data:image/jpeg;base64,..." }` (`endMeterPhoto` is optional)
+- **Request:** `{ "endMeter": 1243, "endMeterPhoto": "data:image/jpeg;base64,...", "acresDone": 3, "photoUrl": "data:image/jpeg;base64,...", "at": "2026-06-20T02:05:00.000Z" }` (`endMeterPhoto` and `at` are optional, see Offline mode below)
 - **Response 200:** `{ "booking": Booking, "billQty": 3, "amount": 2700 }`, a preview of the bill
 - **Errors:** 400 `endMeter` must be above `startMeter`, `acresDone` above 0; 409 not in progress, or still stuck
 
 #### POST /api/op/jobs/:id/confirm
 Adds the CHARGE, updates engine hours, marks the booking DONE, sends BILL_READY and, for a harvester, suggests a straw reaper.
 - **Auth:** OPERATOR
-- **Request:** `{ "confirmMethod": "OTP", "otp": "4821" }`, or without signal `{ "confirmMethod": "ON_SCREEN", "confirmedByName": "Shivram Patel" }`
+- **Request:** `{ "confirmMethod": "OTP", "otp": "4821" }`, or without signal `{ "confirmMethod": "ON_SCREEN", "confirmedByName": "Shivram Patel", "at": "2026-06-20T02:08:00.000Z" }` (`at` is optional)
 - **Response 200:** `{ "booking": Booking, "billQty": 3, "amount": 2700 }`
 - **Errors:** 400 `{ "error": "Wrong code. Ask the farmer to read it again.", "details": { "otp": "wrong", "attemptsLeft": 2 } }`; 409 after 3 wrong tries (`details.otp` is `locked`: use ON_SCREEN), job not ended yet, or already confirmed
+
+**Offline mode:** without signal the phone saves the request and sends it later. `at` is when it really happened. If it is sent, it is used instead of the server time for `endedAt` (end) and `confirmedAt` (confirm).
 
 **How the bill is worked out:** HOUR bookings use `endMeter - startMeter`, minus stuck time if DHARTI pays. ACRE bookings use `acresDone`. `amount` = quantity x `rate`, rounded to whole rupees.
 
@@ -1140,7 +1173,7 @@ For Dhananjay: everything to change in `api.ts`, `extra.ts` and `types.ts`. Anyt
 | Endpoint | Change |
 |---|---|
 | POST /bookings, /bookings/check | `lines[].qty` is `lines[].estQty`; `unit` is not needed; a changed `rate` needs `priceOverrideReason`; new optional `requestId` |
-| PATCH /bookings/:id | `status` can only be CONFIRMED or CANCELLED. The Start and Mark done buttons on the queue page must go: the operator's job does that |
+| PATCH /bookings/:id | `status` can only be CONFIRMED. To cancel, use POST /bookings/:id/cancel `{ reason }`. The Start and Mark done buttons on the queue page must go: the operator's job does that |
 | PATCH /requests/:id | Send `requestId` with the booking instead of setting BOOKED before the form opens |
 | POST /op/jobs/:id/start | `photo` is `startMeterPhoto`; new required `startMeter` |
 | POST /op/diesel | `photo` is `photoUrl`; new optional `jobId` |
@@ -1160,7 +1193,9 @@ For Dhananjay: everything to change in `api.ts`, `extra.ts` and `types.ts`. Anyt
 | Booking | `actualQty` | `job.acresDone`, or `billQty` from /end and /confirm |
 | Booking | `stuck[]` | `job.stuckMinutes`, `job.stuckReason`, `job.stuckPaidBy` (one total, not a list) |
 | Booking | `machineName` "Seed Drill 1 + Tractor 1" | `machineName` and `tractorName` |
-| Clash | `token: number` | `token` can be `null` (leave or breakdown) |
+| Clash | `token: number` | `token`, `start` and `end` can be `null` |
+| Clash | `what`: machine, tractor, operator | Also `leave` and `status` (BROKEN or in SERVICE) |
+| Clash | `nextFree: string` | `null` when nothing is free in 7 days |
 | BookingMessage, SentMessage | `text` | `textHi` and `textEn` |
 | SentMessage | `at` | `createdAt` |
 | SentMessage | `farmerName` always set | `farmerName` is `null` for unknown numbers; show `phone` |

@@ -143,7 +143,7 @@ it("saves fields in acres and never sends a job's OTP", async () => {
   await prisma.district.update({ where: { id: districtId }, data: { bighaToAcre: "0.25" } });
   expect((await patch({ enteredValue: 8 })).body.acres).toBe(2);
 
-  const token = 1_000_000 + Math.floor(Math.random() * 1e9);
+  const token = -Math.ceil(Math.random() * 1e9); // negative, so it never affects the next real token
   await prisma.booking.create({
     data: {
       token, season: "KHARIF", farmerId: farmer.id, fieldId: field.body.id, crop: "SOYBEAN", machineType: "SEED_DRILL",

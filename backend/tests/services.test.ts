@@ -95,9 +95,8 @@ it("getRate uses the group rate when there is one, else the rate card", () =>
     expect(await getRate("SEED_DRILL", "KHARIF", null, tx)).toEqual(standard);
   }));
 
-it("season follows the crop, and the IST month for other crops", () => {
-  expect(seasonFor("SOYBEAN", new Date("2026-12-19"))).toBe("KHARIF");
-  expect(seasonFor("WHEAT", new Date("2026-07-01"))).toBe("RABI");
-  expect(seasonFor("OTHER", new Date("2026-05-31T19:00:00Z"))).toBe("KHARIF"); // already 1 June in India
-  expect(seasonFor("OTHER", new Date("2026-11-01T00:00:00Z"))).toBe("RABI");
+it("season follows the booking date in India", () => {
+  expect(seasonFor(new Date("2026-07-01"))).toBe("KHARIF");
+  expect(seasonFor(new Date("2026-05-31T19:00:00Z"))).toBe("KHARIF"); // already 1 June in India
+  expect(seasonFor(new Date("2026-11-01T00:00:00Z"))).toBe("RABI");
 });

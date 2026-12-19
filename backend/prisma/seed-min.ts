@@ -3,6 +3,7 @@
 import type { Crop, MachineType, Role, Season, Unit } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma } from "../src/lib/prisma";
+import { DAY, monsoonStart } from "../src/lib/time";
 import { toAcres } from "../src/services/units";
 
 const USERS: { role: Role; name: string; phone: string; hourlyPay: number }[] = [
@@ -10,6 +11,10 @@ const USERS: { role: Role; name: string; phone: string; hourlyPay: number }[] = 
   { role: "MANAGER", name: "Athul", phone: "9000000002", hourlyPay: 0 },
   { role: "OPERATOR", name: "Gautham", phone: "9000000003", hourlyPay: 120 },
   { role: "MECHANIC", name: "Dhananjay", phone: "9000000004", hourlyPay: 0 },
+  { role: "OPERATOR", name: "Raju Verma", phone: "9000000005", hourlyPay: 120 },
+  { role: "OPERATOR", name: "Sanjay Malviya", phone: "9000000006", hourlyPay: 120 },
+  { role: "OPERATOR", name: "Arjun Bhil", phone: "9000000007", hourlyPay: 120 },
+  { role: "OPERATOR", name: "Mohan Yadav", phone: "9000000008", hourlyPay: 120 },
 ];
 
 const DISTRICTS = { Indore: 0.25, Dewas: 0.33 };
@@ -39,6 +44,16 @@ const RATES: { machineType: MachineType; unit: Unit; rate: number }[] = [
   { machineType: "HARVESTER", unit: "ACRE", rate: 2000 },
   { machineType: "STRAW_REAPER", unit: "ACRE", rate: 900 },
 ];
+const MACHINES: { type: MachineType; name: string; count: number; litres: number | null }[] = [
+  { type: "TRACTOR_ROTAVATOR", name: "Tractor", count: 8, litres: 4.5 },
+  { type: "SEED_DRILL", name: "Seed Drill", count: 5, litres: null },
+  { type: "HARVESTER", name: "Harvester", count: 2, litres: 9 },
+  { type: "STRAW_REAPER", name: "Straw Reaper", count: 2, litres: null },
+];
+
+/** Below the 100 mm that soybean sowing needs. */
+const INDORE_RAIN_MM = 64;
+
 const SEASONS: Season[] = ["KHARIF", "RABI"];
 
 async function main() {
@@ -85,6 +100,21 @@ async function main() {
         enteredValue: f.bigha, enteredUnit: "BIGHA", acres: toAcres(f.bigha, "BIGHA", bighaToAcre),
       },
     });
+  }
+
+  for (const { type, name, count, litres } of MACHINES) {
+    for (let i = 1; i <= count; i++) {
+      const machine = { type, name: `${name} ${i}` };
+      if (await prisma.machine.findFirst({ where: machine })) continue;
+      await prisma.machine.create({ data: { ...machine, serviceIntervalHours: 250, expectedLitresPerHour: litres } });
+    }
+  }
+
+  const indore = await prisma.district.findUniqueOrThrow({ where: { name: "Indore" } });
+  const since = monsoonStart();
+  if (!(await prisma.rainReading.findFirst({ where: { districtId: indore.id, date: { gte: since } } }))) {
+    const date = new Date(since.getTime() + 14 * DAY);
+    await prisma.rainReading.create({ data: { districtId: indore.id, date, mm: INDORE_RAIN_MM } });
   }
 
   for (const season of SEASONS) {

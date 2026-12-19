@@ -1,4 +1,4 @@
-import type { Crop, MachineType, Season, Unit } from "@prisma/client";
+import type { MachineType, Season, Unit } from "@prisma/client";
 import { HttpError } from "../lib/errors";
 import { prisma, type Db } from "../lib/prisma";
 import { istMonth } from "../lib/time";
@@ -9,9 +9,8 @@ export interface Rate {
   source: "GROUP" | "STANDARD";
 }
 
-export function seasonFor(crop: Crop, at = new Date()): Season {
-  if (crop === "SOYBEAN") return "KHARIF";
-  if (crop === "WHEAT") return "RABI";
+/** June to October is KHARIF, the rest is RABI. Pass the booking's start. */
+export function seasonFor(at = new Date()): Season {
   const month = istMonth(at);
   return month >= 6 && month <= 10 ? "KHARIF" : "RABI";
 }

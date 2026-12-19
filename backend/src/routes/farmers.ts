@@ -6,6 +6,7 @@ import { z } from "zod";
 import { HttpError } from "../lib/errors";
 import { prisma } from "../lib/prisma";
 import { id, idParams, name, paging, phone } from "../lib/schemas";
+import { istDate } from "../lib/time";
 import { requireAuth, requireStaff } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import * as farmerService from "../services/farmerService";
@@ -103,14 +104,14 @@ farmersRouter.delete("/groups/:id", requireStaff, withId, async (req, res) => {
 const quoteQuery = z.object({
   farmerId: id,
   machineType: z.enum(MachineType),
-  crop: z.enum(Crop),
+  date: z.iso.date().optional(),
   estQty: z.coerce.number().positive(),
 });
 farmersRouter.get("/rates/quote", requireStaff, validate({ query: quoteQuery }), async (req, res) => {
   const q = req.query as unknown as z.infer<typeof quoteQuery>;
   const farmer = await prisma.farmer.findUnique({ where: { id: q.farmerId } });
   if (!farmer) throw new HttpError(404, "Farmer not found");
-  const season = seasonFor(q.crop);
+  const season = seasonFor(q.date ? istDate(q.date).start : undefined);
   const rate = await getRate(q.machineType, season, farmer.groupId);
   res.json({ ...rate, season, amount: Math.round(rate.rate * q.estQty) });
 });
