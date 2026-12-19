@@ -15,3 +15,4 @@ Rules:
 - Every state change that creates a farmer message calls messageService.create(farmerId, event, vars) which renders Devika's Hindi template.
 - Manager overrides (queue jump, manual price) must store a reason in AuditLog.
 - Keep the app runnable: npm run dev must work after every commit.
+- Do not add a Co-Authored-By trailer to commit messages.
