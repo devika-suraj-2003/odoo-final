@@ -26,6 +26,14 @@ export function istParts(at: Date) {
   return { day: d.getUTCDate(), month: d.getUTCMonth() + 1, hour: d.getUTCHours(), minute: d.getUTCMinutes() };
 }
 
+/** When the season that contains `at` began: 1 June or 1 November (IST). */
+export function seasonStart(at = new Date()) {
+  const month = istMonth(at);
+  if (month >= 6 && month <= 10) return monsoonStart(at);
+  const year = ist(at).getUTCFullYear() - (month < 6 ? 1 : 0);
+  return new Date(Date.UTC(year, 10, 1) - IST_OFFSET);
+}
+
 /** The latest 1 June (IST) at or before `at`. */
 export function monsoonStart(at = new Date()) {
   const year = ist(at).getUTCFullYear() - (istMonth(at) < 6 ? 1 : 0);

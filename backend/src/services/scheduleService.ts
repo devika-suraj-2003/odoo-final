@@ -4,6 +4,8 @@ import { addMinutes, istDate } from "../lib/time";
 import { bookingInclude, toBooking } from "./bookingView";
 import { loadTravel } from "./calendar";
 
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "en", { numeric: true });
+
 export type ScheduleView = "machine" | "operator";
 
 interface Block {
@@ -51,8 +53,6 @@ export async function schedule(date: string, view: ScheduleView) {
       ),
     }));
 
-  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "en", { numeric: true });
-
   if (view === "operator") {
     const operators = await prisma.user.findMany({ where: { role: "OPERATOR" }, select: { id: true, name: true } });
     const leaves = await prisma.operatorLeave.findMany({ where: { from: { lt: day.end }, to: { gt: day.start } } });
@@ -72,4 +72,43 @@ export async function schedule(date: string, view: ScheduleView) {
       rowId: b.machineId, kind: "BREAKDOWN", ...clip(b.at, b.fixedAt), label: b.description, booking: null,
     })),
   );
+}
+
+/** What nobody is using at `at`, and when it is needed next. Travel to a job counts as busy. */
+export async function freeNow(at = new Date()) {
+  const now = new Date();
+  const [jobs, leaves, machines, operators] = await Promise.all([
+    prisma.booking.findMany({
+      where: { OR: [{ status: "CONFIRMED", end: { gt: at } }, { status: "IN_PROGRESS" }] },
+      select: {
+        machineId: true, tractorId: true, operatorId: true, status: true, start: true, end: true, travelMinutesBefore: true,
+      },
+    }),
+    prisma.operatorLeave.findMany({ where: { to: { gt: at } } }),
+    prisma.machine.findMany({
+      where: { status: { notIn: ["BROKEN", "SERVICE"] } },
+      select: { id: true, name: true, type: true },
+    }),
+    prisma.user.findMany({ where: { role: "OPERATOR" }, select: { id: true, name: true } }),
+  ]);
+
+  const busy: { id: string | null; start: Date; end: Date }[] = leaves.map((l) => ({ id: l.operatorId, start: l.from, end: l.to }));
+  for (const job of jobs) {
+    if (!job.start || !job.end) continue;
+    const start = addMinutes(job.start, -job.travelMinutesBefore);
+    // A job that runs late still holds its machine, whatever the plan said.
+    const late = job.status === "IN_PROGRESS" && job.end <= now;
+    const end = late ? addMinutes(now, 1) : job.end;
+    for (const id of [job.machineId, job.tractorId, job.operatorId]) busy.push({ id, start, end });
+  }
+
+  function free<T extends { id: string; name: string }>(resources: T[]) {
+    return resources.sort(byName).flatMap((resource) => {
+      const periods = busy.filter((b) => b.id === resource.id && b.end > at);
+      if (periods.some((b) => b.start <= at)) return [];
+      const next = periods.map((b) => b.start.getTime());
+      return [{ ...resource, freeUntil: next.length ? new Date(Math.min(...next)) : null }];
+    });
+  }
+  return { machines: free(machines), operators: free(operators) };
 }

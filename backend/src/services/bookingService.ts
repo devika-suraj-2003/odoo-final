@@ -5,9 +5,9 @@ import { prisma, type Db } from "../lib/prisma";
 import { addMinutes, istDate } from "../lib/time";
 import { dateText, machineLabel, timeText } from "../messages/format";
 import { bookingInclude, toBooking } from "./bookingView";
-import { Calendar, inWorkingHours, nextOpening, type Choice, type Clash, type Slot, type Team, type Travel } from "./calendar";
+import { Calendar, inWorkingHours, lockRows, nextOpening, type Choice, type Clash, type Slot, type Team, type Travel } from "./calendar";
 import { messageService } from "./messageService";
-import { getRate, seasonFor } from "./pricingService";
+import { cropSeason, getRate, seasonFor } from "./pricingService";
 import { enoughRain } from "./rainService";
 
 export interface BookingLine {
@@ -54,16 +54,13 @@ interface PreparedLine {
 
 // ---------- Before the clash check ----------
 
-const workMinutes = (machineType: MachineType, unit: Unit, qty: number) =>
+export const workMinutes = (machineType: MachineType, unit: Unit, qty: number) =>
   Math.ceil((unit === "HOUR" ? qty : qty / WORK_RATE[machineType]) * 60);
 
-async function prepareLines(tx: Db, input: CommonInput, start: Date | null): Promise<PreparedLine[]> {
+async function prepareLines(tx: Db, input: CommonInput, start: Date | null, lock: boolean): Promise<PreparedLine[]> {
   if (input.groupId && !(await tx.farmerGroup.findUnique({ where: { id: input.groupId } }))) {
     throw new HttpError(404, "Group not found", { groupId: "not found" });
   }
-  const at = start ?? new Date();
-  const season = seasonFor(at);
-
   const lines: PreparedLine[] = [];
   for (const [i, line] of input.lines.entries()) {
     const field = await tx.field.findUnique({ where: { id: line.fieldId }, include: { farmer: true } });
@@ -75,6 +72,11 @@ async function prepareLines(tx: Db, input: CommonInput, start: Date | null): Pro
     if (input.groupId && farmer.groupId !== input.groupId) {
       throw new HttpError(400, `${farmer.name} is not in this group`, { [`lines.${i}.farmerId`]: "not in the group" });
     }
+
+    const season = start ? seasonFor(start) : cropSeason(field.crop);
+    const needsRain = input.machineType === "SEED_DRILL" && field.crop === "SOYBEAN";
+    // Waits for a rain reading that is being saved now, which would otherwise miss this booking.
+    if (needsRain && lock) await lockRows(tx, "District", [field.districtId]);
 
     const { rate, unit } = await getRate(input.machineType, season, farmer.groupId, tx);
     const estQty = line.estQty ?? (unit === "ACRE" ? field.acres.toNumber() : undefined);
@@ -92,8 +94,7 @@ async function prepareLines(tx: Db, input: CommonInput, start: Date | null): Pro
       standardRate: rate,
       estQty,
       minutes: workMinutes(input.machineType, unit, estQty),
-      waitsForRain:
-        input.machineType === "SEED_DRILL" && field.crop === "SOYBEAN" && !(await enoughRain(field.districtId, at, tx)),
+      waitsForRain: needsRain && !(await enoughRain(field.districtId, start ?? undefined, tx)),
     });
   }
   return lines;
@@ -109,7 +110,7 @@ function checkPrice(lines: PreparedLine[], reason?: string | null) {
 }
 
 /** The lines one after another, with travel in between. What does not fit today starts the next morning. */
-const layOut = (lines: PreparedLine[], travel: Travel) => (start: Date) => {
+export const layOut = (lines: Pick<PreparedLine, "minutes" | "villageId">[], travel: Travel) => (start: Date) => {
   const slots: Slot[] = [];
   for (const { minutes, villageId } of lines) {
     const previous = slots.at(-1);
@@ -127,6 +128,15 @@ interface Plan {
   clash: (Clash & { nextFree: Date | null }) | null;
 }
 
+/** A team for a job that starts at `start`, or the clash and the next free start. */
+function arrange(calendar: Calendar, start: Date, toSlots: (start: Date) => Slot[]): Plan {
+  const slots = toSlots(start);
+  const { team, clash } = calendar.findTeam(slots);
+  if (team) return { calendar, team, slots, clash: null };
+  const nextFree = calendar.nextFree(start, toSlots)?.slots[0].start ?? null;
+  return { calendar, team: null, slots, clash: { ...clash, nextFree } };
+}
+
 /** Finds a team for the lines that can be booked now, or the clash. null when all of them wait for rain. */
 async function planJobs(tx: Db, input: BookingInput, lines: PreparedLine[], lock: boolean): Promise<Plan | null> {
   const jobs = lines.filter((l) => !l.waitsForRain);
@@ -142,12 +152,7 @@ async function planJobs(tx: Db, input: BookingInput, lines: PreparedLine[], lock
 
   const villageIds = [...new Set(jobs.map((j) => j.villageId))];
   const calendar = await Calendar.load(tx, { machineType, choice: input, villageIds, from: start, lock });
-  const toSlots = layOut(jobs, calendar.travel);
-  const slots = toSlots(start);
-  const { team, clash } = calendar.findTeam(slots);
-  if (team) return { calendar, team, slots, clash: null };
-  const nextFree = calendar.nextFree(start, toSlots)?.slots[0].start ?? null;
-  return { calendar, team: null, slots, clash: { ...clash, nextFree } };
+  return arrange(calendar, start, layOut(jobs, calendar.travel));
 }
 
 function clashError({ nextFree, ...clash }: NonNullable<Plan["clash"]>) {
@@ -158,19 +163,39 @@ function clashError({ nextFree, ...clash }: NonNullable<Plan["clash"]>) {
 
 // ---------- Saving ----------
 
+/** One transaction at a time may give out or swap these numbers. Released when it ends. */
+export async function lockTokens(tx: Db, series: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`token:${series}`}))`;
+}
+
 async function nextToken(tx: Db, machineType: MachineType, season: Season) {
-  // One booking at a time may take a number. Released when the transaction ends.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`token:${machineType}:${season}`}))`;
+  await lockTokens(tx, `${machineType}:${season}`);
   const { _max } = await tx.booking.aggregate({ where: { machineType, season }, _max: { token: true } });
   return Math.max(_max.token ?? 0, 0) + 1;
 }
+
+interface PlacedJob {
+  calendar: Calendar;
+  team: Team;
+  slot: Slot;
+}
+
+/** The booking columns that hold a machine, an operator and a time. */
+export const placedData = ({ calendar, team, slot }: PlacedJob) => ({
+  machineId: team.machine.id,
+  tractorId: team.tractor?.id ?? null,
+  operatorId: team.operator.id,
+  start: slot.start,
+  end: slot.end,
+  travelMinutesBefore: calendar.travelBefore(team, slot),
+});
 
 interface SaveInput {
   input: CommonInput;
   line: PreparedLine;
   userId: string;
   /** Missing when the booking has no time yet. */
-  job?: { calendar: Calendar; team: Team; slot: Slot };
+  job?: PlacedJob;
 }
 
 async function saveLine(tx: Db, { input, line, userId, job }: SaveInput) {
@@ -188,14 +213,7 @@ async function saveLine(tx: Db, { input, line, userId, job }: SaveInput) {
         status: job ? "CONFIRMED" : waitsForRain ? "WAITING_RAIN" : "REQUESTED",
         priceOverrideReason: overridden ? input.priceOverrideReason : null,
         createdBy: userId,
-        ...(job && {
-          machineId: job.team.machine.id,
-          tractorId: job.team.tractor?.id,
-          operatorId: job.team.operator.id,
-          start: job.slot.start,
-          end: job.slot.end,
-          travelMinutesBefore: job.calendar.travelBefore(job.team, job.slot),
-        }),
+        ...(job && placedData(job)),
       },
       include: bookingInclude,
     }),
@@ -231,7 +249,7 @@ function canRetry(err: unknown) {
 }
 
 /** All or nothing. A failed statement ends a Postgres transaction, so a retry has to run the whole thing again. */
-async function inTransaction<T>(run: (tx: Db) => Promise<T>): Promise<T> {
+export async function inTransaction<T>(run: (tx: Db) => Promise<T>): Promise<T> {
   const attempt = () => prisma.$transaction(run, { maxWait: 10_000, timeout: 20_000 });
   try {
     return await attempt();
@@ -243,10 +261,21 @@ async function inTransaction<T>(run: (tx: Db) => Promise<T>): Promise<T> {
 
 // ---------- Used by the routes ----------
 
+/** The status is part of the update, so one request can never become two bookings. */
+async function markBooked(tx: Db, id: string, farmerId: string) {
+  const request = await tx.request.findUnique({ where: { id } });
+  if (!request) throw new HttpError(404, "Request not found", { requestId: "not found" });
+  const { count } = await tx.request.updateMany({
+    where: { id, status: { not: "BOOKED" } },
+    data: { status: "BOOKED", farmerId: request.farmerId ?? farmerId, closedReason: null, lostDemand: false },
+  });
+  if (!count) throw new HttpError(409, "This request is already booked", { requestId: "already booked" });
+}
+
 /** Books every line or none. Throws the 409 clash if anything is in the way. */
 export const createBooking = (input: BookingInput, userId: string) =>
   inTransaction(async (tx) => {
-    const lines = await prepareLines(tx, input, input.start);
+    const lines = await prepareLines(tx, input, input.start, true);
     checkPrice(lines, input.priceOverrideReason);
     const plan = await planJobs(tx, input, lines, true);
     if (plan?.clash) throw clashError(plan.clash);
@@ -258,23 +287,20 @@ export const createBooking = (input: BookingInput, userId: string) =>
       saved.push(await saveLine(tx, { input, line, userId, job }));
     }
 
-    if (input.requestId) {
-      const { count } = await tx.request.updateMany({ where: { id: input.requestId }, data: { status: "BOOKED" } });
-      if (!count) throw new HttpError(404, "Request not found", { requestId: "not found" });
-    }
+    if (input.requestId) await markBooked(tx, input.requestId, lines[0].farmerId);
     return { bookings: saved.map((s) => s.booking), messages: saved.map((s) => s.message) };
   });
 
 /** Live check for the form. Saves nothing and locks nothing. */
 export async function checkBooking(input: BookingInput) {
-  const plan = await planJobs(prisma, input, await prepareLines(prisma, input, input.start), false);
+  const plan = await planJobs(prisma, input, await prepareLines(prisma, input, input.start, false), false);
   return plan?.clash ?? null;
 }
 
 /** Sarpanch group: each line gets the earliest free slot from `start`. Lines without one still get a token. */
 export const createGroupBookings = (input: BulkInput, userId: string) =>
   inTransaction(async (tx) => {
-    const lines = await prepareLines(tx, input, input.start);
+    const lines = await prepareLines(tx, input, input.start, true);
     checkPrice(lines, input.priceOverrideReason);
 
     const jobs = lines.filter((l) => !l.waitsForRain);
@@ -327,8 +353,62 @@ export async function nextFree({ machineType, from, villageId, estQty }: NextFre
   };
 }
 
+export interface MoveInput extends Choice {
+  start?: Date;
+}
+
+/**
+ * New time, machine or operator, with the same clash check as a new booking. The length of the job stays the same.
+ * An id that is left out keeps its value, and null means "pick a free one".
+ */
+export const moveBooking = (id: string, change: MoveInput) =>
+  inTransaction(async (tx) => {
+    await lockRows(tx, "Booking", [id]);
+    const booking = await tx.booking.findUnique({ where: { id }, include: { field: true } });
+    if (!booking) throw new HttpError(404, "Booking not found");
+    const { status, machineType, field } = booking;
+    if (!["REQUESTED", "WAITING_RAIN", "CONFIRMED"].includes(status)) {
+      throw new HttpError(409, "This booking can no longer be changed", { status });
+    }
+    const start = change.start ?? booking.start;
+    if (!start) throw new HttpError(400, "Choose a start time", { start: "Required" });
+    if (status === "WAITING_RAIN" && !(await enoughRain(field.districtId, start, tx))) {
+      throw new HttpError(409, "This booking is still waiting for rain", { status });
+    }
+
+    const minutes =
+      booking.start && booking.end
+        ? (booking.end.getTime() - booking.start.getTime()) / 60_000
+        : workMinutes(machineType, booking.unit, booking.estQty.toNumber());
+    const keep = (next: string | null | undefined, current: string | null) => (next === undefined ? current : next);
+    const choice = {
+      machineId: keep(change.machineId, booking.machineId),
+      tractorId: keep(change.tractorId, booking.tractorId),
+      operatorId: keep(change.operatorId, booking.operatorId),
+    };
+    const calendar = await Calendar.load(tx, {
+      machineType, choice, villageIds: [field.villageId], from: start, lock: true, ignoreBookingId: id,
+    });
+    const plan = arrange(calendar, start, layOut([{ minutes, villageId: field.villageId }], calendar.travel));
+    if (plan.clash) throw clashError(plan.clash);
+
+    const row = await tx.booking.update({
+      where: { id },
+      data: { status: "CONFIRMED", ...placedData({ calendar, team: plan.team!, slot: plan.slots[0] }) },
+      include: bookingInclude,
+    });
+    if (status !== "CONFIRMED" || start.getTime() !== booking.start?.getTime()) {
+      const vars = { machine: machineLabel[machineType], token: row.token, date: dateText(start), time: timeText(start) };
+      await messageService.create(row.farmerId, "BOOKING_CONFIRMED", vars, tx);
+    }
+    return toBooking(row);
+  });
+
 export interface BookingFilter {
   date?: string;
+  /** IST dates, both included. WAITING_RAIN bookings have no start, so they are always in the range. */
+  from?: string;
+  to?: string;
   status?: BookingStatus;
   machineType?: MachineType;
   farmerId?: string;
@@ -337,14 +417,18 @@ export interface BookingFilter {
   limit: number;
 }
 
-export async function listBookings({ date, search, page, limit, ...exact }: BookingFilter) {
+export async function listBookings({ date, from, to, search, page, limit, ...exact }: BookingFilter) {
   const day = date ? istDate(date) : null;
+  const range = { gte: from ? istDate(from).start : undefined, lt: to ? istDate(to).end : undefined };
   const where: Prisma.BookingWhereInput = {
     ...exact,
     ...(day && { start: { gte: day.start, lt: day.end } }),
-    ...(search && {
-      OR: [{ farmer: { name: { contains: search, mode: "insensitive" } } }, { farmer: { phone: { contains: search } } }],
-    }),
+    AND: [
+      from || to ? { OR: [{ start: range }, { status: "WAITING_RAIN" }] } : {},
+      search
+        ? { OR: [{ farmer: { name: { contains: search, mode: "insensitive" } } }, { farmer: { phone: { contains: search } } }] }
+        : {},
+    ],
   };
   const [rows, total] = await Promise.all([
     prisma.booking.findMany({

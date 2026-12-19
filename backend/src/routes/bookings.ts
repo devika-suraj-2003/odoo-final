@@ -3,17 +3,16 @@ import { BookingStatus, MachineStatus, MachineType } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { id, idParams, paging } from "../lib/schemas";
+import { id, idParams, paging, time } from "../lib/schemas";
 import { requireAuth, requireStaff } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import * as bookingService from "../services/bookingService";
 import * as leaveService from "../services/leaveService";
-import { schedule } from "../services/scheduleService";
+import { freeNow, schedule } from "../services/scheduleService";
 
 export const bookingsRouter = Router();
 
 const withId = validate({ params: idParams });
-const time = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
 const reason = z.string().trim().min(3, "Give a reason").max(300);
 const line = z.object({ farmerId: id, fieldId: id, estQty: z.number().positive().max(1000).optional() });
 
@@ -49,13 +48,21 @@ bookingsRouter.post("/bookings/bulk", requireStaff, validate({ body: bulkBody })
   res.status(201).json(await bookingService.createGroupBookings(req.body, req.user!.id));
 });
 
-const bookingsQuery = z.object({
-  ...paging,
-  date: z.iso.date().optional(),
-  status: z.enum(BookingStatus).optional(),
-  machineType: z.enum(MachineType).optional(),
-  farmerId: id.optional(),
-});
+const bookingsLimit = z.coerce.number().int().min(1).max(1000).optional();
+const bookingsQuery = z
+  .object({
+    ...paging,
+    limit: bookingsLimit,
+    /** Same as limit. */
+    pageSize: bookingsLimit,
+    date: z.iso.date().optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    status: z.enum(BookingStatus).optional(),
+    machineType: z.enum(MachineType).optional(),
+    farmerId: id.optional(),
+  })
+  .transform(({ pageSize, limit, ...query }) => ({ ...query, limit: limit ?? pageSize ?? 50 }));
 bookingsRouter.get("/bookings", requireStaff, validate({ query: bookingsQuery }), async (req, res) => {
   res.json(await bookingService.listBookings(req.query as unknown as z.infer<typeof bookingsQuery>));
 });
@@ -72,6 +79,21 @@ bookingsRouter.get("/bookings/next-free", requireStaff, validate({ query: nextFr
 
 bookingsRouter.get("/bookings/:id", requireStaff, withId, async (req, res) => {
   res.json(await bookingService.getBooking(req.params.id as string));
+});
+
+const moveBody = z
+  .object({
+    status: z.literal("CONFIRMED"),
+    start: time,
+    machineId: id.nullable(),
+    tractorId: id.nullable(),
+    operatorId: id.nullable(),
+  })
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, "Nothing to change");
+bookingsRouter.patch("/bookings/:id", requireStaff, withId, validate({ body: moveBody }), async (req, res) => {
+  const { status: _status, ...change } = req.body as z.infer<typeof moveBody>;
+  res.json(await bookingService.moveBooking(req.params.id as string, change));
 });
 
 const cancelBody = z.object({ reason });
@@ -94,6 +116,11 @@ const scheduleQuery = z.object({ date: z.iso.date(), view: z.enum(["machine", "o
 bookingsRouter.get("/schedule", requireStaff, validate({ query: scheduleQuery }), async (req, res) => {
   const { date, view } = req.query as z.infer<typeof scheduleQuery>;
   res.json(await schedule(date, view));
+});
+
+const freeQuery = z.object({ at: time.optional() });
+bookingsRouter.get("/schedule/free", requireStaff, validate({ query: freeQuery }), async (req, res) => {
+  res.json(await freeNow((req.query as z.infer<typeof freeQuery>).at));
 });
 
 // ---------- Operator leave ----------

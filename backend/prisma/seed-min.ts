@@ -2,8 +2,10 @@
 // Safe to run again: npm run seed:min
 import type { Crop, MachineType, Role, Season, Unit } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { HttpError } from "../src/lib/errors";
 import { prisma } from "../src/lib/prisma";
-import { DAY, monsoonStart } from "../src/lib/time";
+import { DAY, HOUR, istDay, monsoonStart } from "../src/lib/time";
+import { createBooking } from "../src/services/bookingService";
 import { toAcres } from "../src/services/units";
 
 const USERS: { role: Role; name: string; phone: string; hourlyPay: number }[] = [
@@ -55,6 +57,37 @@ const MACHINES: { type: MachineType; name: string; count: number; litres: number
 const INDORE_RAIN_MM = 64;
 
 const SEASONS: Season[] = ["KHARIF", "RABI"];
+
+/** One rotavator job today for the demo operator. Running the seed again adds one only if none is open. */
+async function demoJob() {
+  const today = istDay();
+  const operator = await prisma.user.findUniqueOrThrow({ where: { phone: "9000000003" } });
+  const manager = await prisma.user.findUniqueOrThrow({ where: { phone: "9000000002" } });
+  const open = await prisma.booking.findFirst({
+    where: {
+      operatorId: operator.id, status: { in: ["CONFIRMED", "IN_PROGRESS"] }, start: { gte: today.start, lt: today.end },
+    },
+  });
+  if (open) return;
+
+  const field = await prisma.field.findFirstOrThrow({ where: { farmer: { phone: "9893011124" } } });
+  const book = (start: Date) =>
+    createBooking(
+      {
+        lines: [{ farmerId: field.farmerId, fieldId: field.id, estQty: 2 }],
+        machineType: "TRACTOR_ROTAVATOR", operatorId: operator.id, start,
+      },
+      manager.id,
+    );
+  try {
+    await book(new Date(today.start.getTime() + 10 * HOUR));
+  } catch (err) {
+    const clash = err instanceof HttpError ? (err.details.clash as { nextFree: Date | null } | undefined) : undefined;
+    if (!clash) throw err;
+    if (clash.nextFree && clash.nextFree < today.end) await book(clash.nextFree);
+    else console.log("No demo job added: the operator has no free time left today.");
+  }
+}
 
 async function main() {
   const passwordHash = await bcrypt.hash("demo123", 10);
@@ -126,6 +159,7 @@ async function main() {
       });
     }
   }
+  await demoJob();
   console.log("Minimal data is ready. Log in with any demo phone from API.md, password demo123.");
 }
 
