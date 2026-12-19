@@ -47,7 +47,7 @@ export function RequestsInbox() {
     onSuccess: (r) => {
       invalidate()
       setMissedPhone('')
-      toast.success(t('req.missedLogged'), { description: t('req.autoReply', { token: String(r.id).slice(-2) }) })
+      toast.success(t('req.missedLogged'), { description: t('req.autoReply', { token: String(r.token ?? String(r.id).slice(-2)) }) })
     },
     onError: (e) => toast.error(toApiError(e).error),
   })
