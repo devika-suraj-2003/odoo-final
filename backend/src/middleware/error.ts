@@ -1,5 +1,4 @@
 import type { ErrorRequestHandler } from "express";
-import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 import { zodDetails } from "../lib/errors";
 
@@ -9,18 +8,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
 
   if (err instanceof ZodError) {
     res.status(400).json({ error: "Validation failed", details: zodDetails(err) });
-    return;
-  }
-
-  // Say plainly when the database is the problem, so "server error" never hides it.
-  if (err instanceof Prisma.PrismaClientInitializationError || /Can't reach database server/i.test(String(err?.message))) {
-    console.error("[db] PostgreSQL is not reachable. Is it running, and is DATABASE_URL in backend/.env right?");
-    res.status(503).json({ error: "The database is not running. Start PostgreSQL, check DATABASE_URL in backend/.env, then try again.", details: { db: "unreachable" } });
-    return;
-  }
-  if (err instanceof Prisma.PrismaClientKnownRequestError && (err.code === "P2021" || err.code === "P2022")) {
-    console.error("[db] The database is missing a table or column. Run: npx prisma migrate deploy");
-    res.status(500).json({ error: "The database is out of date. In the backend folder run: npx prisma migrate deploy", details: { db: "migrate" } });
     return;
   }
 

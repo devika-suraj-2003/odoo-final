@@ -63,6 +63,10 @@ export const templates = {
     hi: "राम राम {farmerName} जी, {tool} वापस मिला। जमा में से ₹{amount} लौटाए। - धरती",
     en: "Ram Ram {farmerName} ji, we got {tool} back. Rs {amount} of your deposit is refunded. - Dharti",
   },
+  FARMER_CODE: {
+    hi: "राम राम, धरती ऐप के लिए आपका कोड {otp} है। यह 10 मिनट चलेगा। किसी को न बताएं। - धरती",
+    en: "Ram Ram, your code for the Dharti app is {otp}. It works for 10 minutes. Do not share it. - Dharti",
+  },
   STUBBLE_WARNING: {
     hi: "राम राम {farmerName} जी, पराली न जलाएं: एक साल किसान सम्मान निधि और MSP बंद हो सकती है। स्ट्रॉ रीपर बुक करें। - धरती",
     en: "Ram Ram {farmerName} ji, please do not burn stubble: you can lose Kisan Samman Nidhi and MSP sales for a year. Book a straw reaper. - Dharti",

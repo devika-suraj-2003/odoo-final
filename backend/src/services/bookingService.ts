@@ -129,7 +129,7 @@ interface Plan {
 }
 
 /** A team for a job that starts at `start`, or the clash and the next free start. */
-function arrange(calendar: Calendar, start: Date, toSlots: (start: Date) => Slot[]): Plan {
+export function arrange(calendar: Calendar, start: Date, toSlots: (start: Date) => Slot[]): Plan {
   const slots = toSlots(start);
   const { team, clash } = calendar.findTeam(slots);
   if (team) return { calendar, team, slots, clash: null };
@@ -155,7 +155,7 @@ async function planJobs(tx: Db, input: BookingInput, lines: PreparedLine[], lock
   return arrange(calendar, start, layOut(jobs, calendar.travel));
 }
 
-function clashError({ nextFree, ...clash }: NonNullable<Plan["clash"]>) {
+export function clashError({ nextFree, ...clash }: NonNullable<Plan["clash"]>) {
   const problem = { leave: "is on leave", status: "is broken or in service" };
   const text = clash.what === "leave" || clash.what === "status" ? problem[clash.what] : "is already booked";
   return new HttpError(409, `${clash.name} ${text}`, { clash: { ...clash, nextFree } });

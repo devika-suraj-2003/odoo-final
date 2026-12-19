@@ -345,3 +345,48 @@ it("manages operator leave and lists the bookings it affects", async () => {
   expect((await request(app).delete(`/api/leaves/${leave.id}`).set(auth)).status).toBe(204);
   expect((await request(app).delete(`/api/leaves/${leave.id}`).set(auth)).status).toBe(404);
 });
+
+it("reorders one machine's day, keeps the start times and tells the farmers who move", async () => {
+  const make = async (changes: object, fieldId?: string) => (await book(changes, fieldId)).body.bookings[0];
+  const first = await make({});
+  const second = await make({ start: at("11:00"), tractorId: ids.tractor2, operatorId: ids.op2 }, ids.fieldB);
+  const third = await make({ start: at("14:00") });
+  const reorder = (...orderedIds: string[]) => post("/schedule/reorder", { orderedIds });
+  const starts = async () =>
+    (await prisma.booking.findMany({ where: { farmer: tagged, machineId: ids.drill1 }, orderBy: { start: "asc" } }))
+      .map((b) => [b.id, b.start!.toISOString(), b.status]);
+  const before = await starts();
+
+  // The second job's operator has other work at 14:00, so nothing moves at all.
+  const other = await make({ start: at("14:00"), machineId: ids.drill2, tractorId: ids.tractor2, operatorId: ids.op2 });
+  const clash = await reorder(first.id, third.id, second.id);
+  expect(clash.status).toBe(409);
+  expect(clash.body.details.clash).toMatchObject({ token: other.token });
+  expect(await starts()).toEqual(before);
+  await post(`/bookings/${other.id}/cancel`, { reason: "Not needed" });
+
+  await prisma.message.deleteMany({ where: { farmer: tagged } });
+  expect((await reorder(first.id, third.id, second.id)).status).toBe(204);
+  expect(await starts()).toEqual([
+    [first.id, at("08:00"), "CONFIRMED"], [third.id, at("11:00"), "CONFIRMED"], [second.id, at("14:00"), "CONFIRMED"],
+  ]);
+  expect(await prisma.message.count({ where: { farmer: tagged, event: "BOOKING_CONFIRMED" } })).toBe(2);
+
+  const elsewhere = await make({ machineId: ids.drill2, start: at("17:00") });
+  const tomorrow = await make({ start: at("08:00", 11) });
+  expect((await reorder(first.id, elsewhere.id)).status).toBe(400);
+  expect((await reorder(first.id, tomorrow.id)).status).toBe(400);
+  expect((await reorder(first.id, first.id)).status).toBe(400);
+  expect((await reorder(first.id, "nope")).status).toBe(404);
+  await prisma.booking.update({ where: { id: first.id }, data: { status: "IN_PROGRESS" } });
+  expect((await reorder(first.id, third.id)).status).toBe(409);
+});
+
+it("starts a reordered job later when the one before it, or the drive, takes longer", async () => {
+  const short = (await book({ lines: [{ farmerId: ids.farmer, fieldId: ids.fieldA, estQty: 1 }] })).body.bookings[0];
+  const long = (await book({ start: at("10:00"), lines: [{ farmerId: ids.farmer, fieldId: ids.fieldB, estQty: 6 }] })).body.bookings[0];
+  expect((await post("/schedule/reorder", { orderedIds: [long.id, short.id] })).status).toBe(204);
+  // 08:00 + 3 hours of work + 40 minutes of travel
+  const moved = await prisma.booking.findUniqueOrThrow({ where: { id: short.id } });
+  expect(moved).toMatchObject({ start: new Date(at("11:40")), end: new Date(at("12:10")), travelMinutesBefore: 40 });
+});

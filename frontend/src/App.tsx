@@ -43,7 +43,6 @@ import { Payroll } from '@/pages/owner/Payroll'
 import { Messages } from '@/pages/owner/Messages'
 import { SettingsPage } from '@/pages/owner/SettingsPage'
 import { Passbook } from '@/pages/public/Passbook'
-import { ShashiAssistant } from '@/components/shashi/ShashiAssistant'
 import type { Role } from '@/types'
 
 const OM: Role[] = ['OWNER', 'MANAGER']
@@ -105,7 +104,6 @@ function Start() {
 
 export default function App() {
   return (
-    <>
     <Routes>
       <Route path="/" element={<Start />} />
       <Route path="/login" element={<Login />} />
@@ -143,8 +141,5 @@ export default function App() {
 
       <Route path="*" element={<Home />} />
     </Routes>
-    {/* Ramu, the AI guide, on every page */}
-    <ShashiAssistant />
-    </>
   )
 }

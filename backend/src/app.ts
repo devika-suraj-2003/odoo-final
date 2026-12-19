@@ -5,7 +5,6 @@ import cors from "cors";
 import express from "express";
 import { HttpError } from "./lib/errors";
 import { errorHandler } from "./middleware/error";
-import { assistantRouter } from "./routes/assistant";
 import { authRouter } from "./routes/auth";
 import { bookingsRouter } from "./routes/bookings";
 import { dashboardRouter } from "./routes/dashboard";
@@ -58,8 +57,6 @@ app.use("/api", [
   dashboardRouter,
   // Farmer app
   farmerAppRouter,
-  // Ramu, the guide
-  assistantRouter,
 ]);
 
 app.use("/api", () => {
