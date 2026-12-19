@@ -151,7 +151,7 @@ export function Login() {
               <form onSubmit={signIn.handleSubmit((v) => run(() => login(v.phone, v.password)))} className="space-y-4" noValidate>
                 <div className="space-y-1.5">
                   <Label htmlFor="in-phone">{t('login.phone')}</Label>
-                  <Input id="in-phone" className="h-10" inputMode="numeric" maxLength={10} autoComplete="tel" placeholder="9826000002" aria-invalid={!!inErr.phone} {...signIn.register('phone')} />
+                  <Input id="in-phone" className="h-10" inputMode="numeric" maxLength={10} autoComplete="tel" placeholder="9000000002" aria-invalid={!!inErr.phone} {...signIn.register('phone')} />
                   <FieldError msg={inErr.phone?.message} />
                 </div>
                 <div className="space-y-1.5">

@@ -2,10 +2,10 @@
 import type { BreakdownReport, DieselFill, ServiceRecord, SmallTool, ToolRental, LedgerEntry, Part, Booking, District, Farmer, FarmerGroup, Field, Machine, Request, User, Village, Alert, RainTotal } from '@/types'
 
 export const users: User[] = [
-  { id: 1, name: 'Devika Suraj', phone: '9826000001', role: 'OWNER' },
-  { id: 2, name: 'Athul V', phone: '9826000002', role: 'MANAGER' },
-  { id: 3, name: 'Gautham Krishna', phone: '9826000003', role: 'OPERATOR', hourlyPay: 120 },
-  { id: 4, name: 'Dhananjay Krishna', phone: '9826000004', role: 'MECHANIC' },
+  { id: 1, name: 'Devika Suraj', phone: '9000000001', role: 'OWNER' },
+  { id: 2, name: 'Athul V', phone: '9000000002', role: 'MANAGER' },
+  { id: 3, name: 'Gautham Krishna', phone: '9000000003', role: 'OPERATOR', hourlyPay: 120 },
+  { id: 4, name: 'Dhananjay Krishna', phone: '9000000004', role: 'MECHANIC' },
 ]
 
 export const districts: District[] = [
@@ -109,11 +109,11 @@ export const fields: Field[] = [
 
 /** Operators who drive the machines (Gautham is the demo login). */
 export const operators: { id: number; name: string; phone: string }[] = [
-  { id: 3, name: 'Gautham Krishna', phone: '9826000003' },
-  { id: 5, name: 'Raju Verma', phone: '9826000005' },
-  { id: 6, name: 'Sanjay Malviya', phone: '9826000006' },
-  { id: 7, name: 'Arjun Bhil', phone: '9826000007' },
-  { id: 8, name: 'Mohan Yadav', phone: '9826000008' },
+  { id: 3, name: 'Gautham Krishna', phone: '9000000003' },
+  { id: 5, name: 'Raju Verma', phone: '9000000005' },
+  { id: 6, name: 'Sanjay Malviya', phone: '9000000006' },
+  { id: 7, name: 'Arjun Bhil', phone: '9000000007' },
+  { id: 8, name: 'Mohan Yadav', phone: '9000000008' },
 ]
 
 export const parts: Part[] = [

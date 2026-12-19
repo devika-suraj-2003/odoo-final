@@ -48,7 +48,7 @@ const settings: Settings = {
   },
   toolRate: 300, deposit: TOOL_DEPOSIT, rainThreshold: RAIN_THRESHOLD_MM,
   bigha: mock.districts.map((d) => ({ districtId: d.id, name: d.name, acresPerBigha: d.bighaToAcre })),
-  smsPhone: '9826000002',
+  smsPhone: '9000000002',
 }
 
 const villageDistrict = (villageName?: string) => mock.villages.find((v) => v.name === villageName)?.districtId

@@ -20,7 +20,7 @@ export function PublicBill() {
         </div>
         <QueryState query={q}>{(bill) => <BillSheet bill={bill} />}</QueryState>
         <div className="mt-4 text-center">
-          <Button variant="outline" asChild><a href="tel:+919826000002"><Phone /> {t('bill.callOffice')}</a></Button>
+          <Button variant="outline" asChild><a href="tel:+919000000002"><Phone /> {t('bill.callOffice')}</a></Button>
         </div>
       </div>
     </div>
