@@ -20,6 +20,7 @@ export function Landing() {
     if (!el) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       el.style.setProperty('--p', '1')
+      el.classList.add('is-in')
       setStatsOn(true)
       return
     }
@@ -30,6 +31,7 @@ export function Landing() {
       const top = el.getBoundingClientRect().top
       const p = Math.min(1, Math.max(0, (vh - top) / (vh * 0.75)))
       el.style.setProperty('--p', p.toFixed(3))
+      if (p > 0.45) el.classList.add('is-in')
       if (p > 0.7) setStatsOn(true)
     }
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update) }
@@ -99,13 +101,13 @@ export function Landing() {
         <div ref={riseRef} className="rise-panel brand-panel mx-auto max-w-[1240px] overflow-hidden text-white">
           <div aria-hidden className="rise-glow pointer-events-none absolute inset-0" />
           <div className="relative grid gap-10 p-7 sm:p-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:p-14">
-            <div className="rise-item flex flex-col" style={{ '--i': 0 } as React.CSSProperties}>
-              <span className="text-xs font-semibold tracking-wide text-mint/70 uppercase">{t('land.kicker')}</span>
-              <h2 className="mt-3 text-[30px] leading-tight font-semibold tracking-tight text-balance sm:text-[38px]">{t('land.panelTitle')}</h2>
-              <p className="mt-4 text-green-100/75">{t('land.panelBody')}</p>
+            <div className="flex flex-col">
+              <span style={{ '--i': 0 } as React.CSSProperties} className="pop pop-left text-xs font-semibold tracking-wide text-mint/70 uppercase">{t('land.kicker')}</span>
+              <h2 style={{ '--i': 1 } as React.CSSProperties} className="pop pop-left mt-3 text-[30px] leading-tight font-semibold tracking-tight text-balance sm:text-[38px]">{t('land.panelTitle')}</h2>
+              <p style={{ '--i': 2 } as React.CSSProperties} className="pop pop-left mt-4 text-green-100/75">{t('land.panelBody')}</p>
 
               {/* What the farmer actually receives */}
-              <div className="mt-8 flex items-end gap-2.5">
+              <div style={{ '--i': 4 } as React.CSSProperties} className="pop pop-bubble mt-8 flex items-end gap-2.5">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-[10px] text-green-100">SMS</span>
                 <div className="max-w-sm rounded-2xl rounded-bl-sm bg-white px-4 py-3 text-sm text-slate-800 shadow-lg">
                   <div className="font-deva">नमस्ते शिवराम जी, आपका रोटावेटर कल सुबह 6 बजे सांवेर पहुँचेगा। टोकन #14</div>
@@ -113,7 +115,7 @@ export function Landing() {
                 </div>
               </div>
 
-              <div className="mt-auto grid grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/10 bg-white/5 pt-0 max-lg:mt-8 lg:mt-10">
+              <div style={{ '--i': 6 } as React.CSSProperties} className="pop pop-up mt-auto grid grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/10 bg-white/5 pt-0 max-lg:mt-8 lg:mt-10">
                 {[
                   { v: 1200, l: t('hero.farmers') },
                   { v: 40, l: t('hero.villages') },
@@ -136,7 +138,7 @@ export function Landing() {
                 { icon: Volume2, cls: 'text-lime-300', title: t('uf.listen'), sub: t('uf.listenSub') },
                 { icon: Award, cls: 'text-orange-300', title: t('uf.stubble'), sub: t('uf.stubbleSub') },
               ].map(({ icon: Icon, cls, title, sub }, i) => (
-                <div key={title} className="rise-item feature-card rounded-2xl border border-white/10 bg-white/[0.05] p-5" style={{ '--i': i + 1 } as React.CSSProperties}>
+                <div key={title} className="pop pop-flip feature-card rounded-2xl border border-white/10 bg-white/[0.05] p-5" style={{ '--i': 1 + i * 0.9 } as React.CSSProperties}>
                   <span className="grid size-10 place-items-center rounded-xl bg-white/[0.08]"><Icon className={cn('size-5', cls)} /></span>
                   <div className="mt-4 font-medium text-white">{title}</div>
                   <div className="mt-1 text-sm leading-snug text-green-100/65">{sub}</div>
