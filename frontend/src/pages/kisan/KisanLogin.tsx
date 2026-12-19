@@ -5,6 +5,7 @@ import { toApiError } from '@/api/api'
 import { farmerApi, saveFarmerSession, type FarmerSession } from '@/api/farmerApi'
 import { LanguageMenu } from '@/components/LanguageMenu'
 import { Logo } from '@/components/Logo'
+import { FarmScene3D } from '@/components/FarmScene3D'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -43,36 +44,35 @@ export function KisanLogin() {
   }
 
   return (
-    <div className="app-bg grid min-h-dvh lg:grid-cols-2">
-      {/* Left: what the farmer can do here */}
-      <section className="brand-panel relative hidden flex-col justify-between gap-8 overflow-hidden p-12 text-white lg:flex">
-        <Logo light subtitle={t('kisan.portal')} />
-        <div className="max-w-lg">
-          <h1 className="text-[32px] leading-tight font-semibold tracking-tight text-balance">{t('kisan.heroTitle')}</h1>
-          <p className="mt-3 text-green-100/75">{t('kisan.heroBody')}</p>
+    <div className="landing relative flex min-h-dvh flex-col overflow-x-clip text-foreground">
+      <FarmScene3D className="fixed inset-0 z-0" />
+      <div aria-hidden className="landing-veil pointer-events-none fixed inset-0 z-0" />
+
+      <header className="land-enter relative z-10 mx-auto flex w-full max-w-[1240px] items-center justify-between px-5 py-5 sm:px-8">
+        <Logo subtitle={t('kisan.portal')} />
+        <LanguageMenu variant="outline" className="border-white/70 bg-white/70 backdrop-blur-md" />
+      </header>
+
+      <section className="relative z-10 mx-auto grid w-full max-w-[1240px] flex-1 items-center gap-10 px-5 pt-4 pb-12 sm:px-8 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-16">
+        {/* What the farmer can do here */}
+        <div className="max-w-xl">
+          <h2 className="land-enter text-[38px] leading-[1.08] font-bold tracking-tight text-balance text-green-950 sm:text-[52px]" style={{ '--d': '120ms' } as React.CSSProperties}>{t('kisan.heroTitle')}</h2>
+          <p className="land-enter mt-4 max-w-lg text-lg text-green-950/75" style={{ '--d': '200ms' } as React.CSSProperties}>{t('kisan.heroBody')}</p>
           <div className="mt-8 grid gap-3">
             {[
               { icon: CalendarCheck, title: t('kisan.heroBook'), sub: t('kisan.heroBookSub') },
               { icon: BadgeIndianRupee, title: t('kisan.heroPrice'), sub: t('kisan.heroPriceSub') },
               { icon: BookOpenText, title: t('kisan.heroKhata'), sub: t('kisan.heroKhataSub') },
-            ].map(({ icon: Icon, title, sub }) => (
-              <div key={title} className="flex gap-3 rounded-lg border border-white/10 bg-white/[0.04] p-3.5">
-                <Icon className="mt-0.5 size-5 shrink-0 text-green-300" />
-                <div><div className="text-sm font-medium">{title}</div><div className="text-xs text-green-100/65">{sub}</div></div>
+            ].map(({ icon: Icon, title, sub }, i) => (
+              <div key={title} className="land-enter flex max-w-md gap-3 rounded-2xl bg-green-950/80 p-4 text-white shadow-lg backdrop-blur" style={{ '--d': `${280 + i * 80}ms` } as React.CSSProperties}>
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/10"><Icon className="size-5 text-green-300" /></span>
+                <div><div className="text-sm font-medium">{title}</div><div className="text-xs text-green-100/70">{sub}</div></div>
               </div>
             ))}
           </div>
         </div>
-        <div />
-      </section>
 
-      <section className="flex flex-col p-6 sm:p-10">
-        <div className="flex items-center justify-between">
-          <div className="lg:hidden"><Logo subtitle={t('kisan.portal')} /></div>
-          <LanguageMenu variant="outline" className="ml-auto" />
-        </div>
-
-        <div className="mx-auto my-auto w-full max-w-[420px] py-8">
+        <div className="land-card w-full rounded-3xl border border-white/80 bg-white/80 p-6 shadow-[0_30px_80px_-20px_rgba(29,58,36,0.45)] backdrop-blur-xl sm:p-8" style={{ '--d': '220ms' } as React.CSSProperties}>
           <span className="grid size-12 place-items-center rounded-2xl bg-green-50 text-green-700"><Sprout className="size-6" /></span>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t('kisan.loginTitle')}</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">{t('kisan.loginSub')}</p>
@@ -131,10 +131,8 @@ export function KisanLogin() {
           </Tabs>
 
           {error && <p className="mt-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-          <p className="mt-6 text-center text-xs text-muted-foreground">{t('kisan.demoHint')}</p>
+          <Link to="/login" className="mt-6 block text-center text-sm text-muted-foreground hover:text-foreground">{t('kisan.staffLink')}</Link>
         </div>
-
-        <Link to="/login" className="text-center text-sm text-muted-foreground hover:text-foreground">{t('kisan.staffLink')}</Link>
       </section>
     </div>
   )

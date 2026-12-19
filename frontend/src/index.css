@@ -181,3 +181,56 @@
 .dharti-logo.is-playing .lg-word { animation: lg-write 3.2s cubic-bezier(.4,0,.2,1) both; }
 @keyframes lg-write { 0%, 62% { clip-path: inset(0 100% 0 0); opacity: .2 } 65% { opacity: 1 } 100% { clip-path: inset(0 0 0 0) } }
 @media (prefers-reduced-motion: reduce) { .dharti-logo svg *, .lg-word { animation: none !important } }
+
+/* ---------- 3D landing (Login) ---------- */
+.landing { background: #f4f1df; }
+/* Soft light wash on the left so the headline reads over the live farm */
+.landing-veil {
+  background:
+    linear-gradient(90deg, rgb(250 248 238 / 0.78) 0%, rgb(250 248 238 / 0.4) 34%, rgb(250 248 238 / 0) 58%),
+    linear-gradient(180deg, rgb(250 248 238 / 0.35) 0%, rgb(250 248 238 / 0) 30%);
+}
+@media (max-width: 1023px) {
+  .landing-veil { background: linear-gradient(180deg, rgb(250 248 238 / 0.85) 0%, rgb(250 248 238 / 0.55) 45%, rgb(250 248 238 / 0.2) 100%); }
+}
+.farm-scene canvas { animation: scene-in 1.4s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes scene-in { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+
+/* Entrance on load: text rises in, the card swings up in 3D */
+.land-enter { animation: land-up .8s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0ms); }
+@keyframes land-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.land-card { animation: land-card 1s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0ms); transform-origin: 50% 100%; }
+@keyframes land-card { from { opacity: 0; transform: perspective(1200px) translateY(40px) rotateX(14deg) scale(.96); } to { opacity: 1; transform: none; } }
+
+/* Scroll-driven rise: --p (0..1) is set from JS as the panel comes into view */
+.rise-panel {
+  --p: 0;
+  position: relative;
+  border-radius: calc(56px - var(--p) * 28px);
+  transform: perspective(1600px) translateY(calc((1 - var(--p)) * 160px)) rotateX(calc((1 - var(--p)) * 12deg)) scale(calc(0.9 + var(--p) * 0.1));
+  transform-origin: 50% 0%;
+  box-shadow: 0 calc(20px + var(--p) * 40px) calc(40px + var(--p) * 60px) -30px rgb(19 38 26 / 0.6);
+  will-change: transform;
+}
+.rise-glow {
+  background:
+    radial-gradient(60% 50% at 85% 0%, rgb(104 186 127 / 0.28), transparent 70%),
+    radial-gradient(40% 40% at 0% 100%, rgb(192 88 0 / 0.18), transparent 70%);
+}
+.rise-item {
+  --q: clamp(0, calc((var(--p) - var(--i, 0) * 0.06 - 0.15) * 2.6), 1);
+  opacity: var(--q);
+  transform: perspective(900px) translateY(calc((1 - var(--q)) * 36px)) rotateX(calc((1 - var(--q)) * 22deg));
+  transform-origin: 50% 100%;
+}
+.feature-card { transition: background-color .2s, border-color .2s, translate .2s; }
+.feature-card:hover { background-color: rgb(255 255 255 / 0.09); border-color: rgb(207 255 220 / 0.25); translate: 0 -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .land-enter, .land-card, .farm-scene canvas { animation: none; }
+  .rise-panel, .rise-item { --p: 1; --q: 1; transform: none; opacity: 1; }
+}
+/* Tilt-shift focus: the top and bottom of the farm blur like a real camera lens */
+.farm-tilt { backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+.farm-tilt-top { mask-image: linear-gradient(180deg, #000 0%, transparent 32%); -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 32%); }
+.farm-tilt-bottom { mask-image: linear-gradient(0deg, #000 0%, transparent 30%); -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 30%); }

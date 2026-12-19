@@ -831,5 +831,11 @@
   "kisan.amount": "Amount",
   "kisan.status": "Status",
   "kisan.cancelYes": "Yes, cancel",
-  "kisan.cancelNo": "Keep it"
+  "kisan.cancelNo": "Keep it",
+  "land.eyebrow": "Farm machinery rentals for villages",
+  "land.see": "See how it works",
+  "land.kicker": "Why Dharti",
+  "land.panelTitle": "Built for the way villages book machines.",
+  "land.panelBody": "One desk runs the whole fleet: calls and SMS come in, the right machine and operator go out, and every rupee is tracked to the hour and acre.",
+  "land.footer": "Dharti Agri Rentals. Fair machine bookings for every village."
 }
