@@ -9,7 +9,7 @@ Owners: Athul (me) = schema, auth, farmers/fields, booking engine, queue, rain, 
 Rules:
 - Schema and API.md are frozen after hour 1. If a change is needed, update both and tell me what changed.
 - Every route validates input with zod and returns { error, details } with 400/401/403/404/409.
-- Booking clash returns 409 with { error, clash, nextFree }.
+- Booking clash returns 409 with { error, details: { clash: { token, what, name, start, end, nextFree } } }.
 - Money = integer rupees. Field area = acres (Decimal 2 places). Times UTC.
 - Business logic lives in src/services/*.ts, routes stay thin. Write a test (vitest + supertest) for the clash check and the rain trigger.
 - Every state change that creates a farmer message calls messageService.create(farmerId, event, vars) which renders Devika's Hindi template.
