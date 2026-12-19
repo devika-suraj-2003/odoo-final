@@ -1,0 +1,611 @@
+// Dharti Agri Rentals. FROZEN after hour 1: changes go through Athul, with API.md updated too.
+// Money = Int, whole rupees. Area = acres. Times = UTC.
+// A farmer's balance is never stored: always compute it from LedgerEntry.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Enums ----------
+
+enum Role {
+  OWNER
+  MANAGER
+  OPERATOR
+  MECHANIC
+}
+
+enum Language {
+  hi
+  en
+}
+
+enum AreaUnit {
+  BIGHA
+  ACRE
+}
+
+enum Season {
+  KHARIF
+  RABI
+}
+
+// Bookings use HOUR or ACRE only. DAY is for rate cards.
+enum Unit {
+  HOUR
+  ACRE
+  DAY
+}
+
+enum Crop {
+  SOYBEAN
+  WHEAT
+  OTHER
+}
+
+enum MachineType {
+  TRACTOR_ROTAVATOR
+  SEED_DRILL
+  HARVESTER
+  STRAW_REAPER
+}
+
+enum MachineStatus {
+  AVAILABLE
+  BUSY
+  BROKEN
+  SERVICE
+}
+
+enum RequestSource {
+  CALL
+  MISSED_CALL
+  WHATSAPP_VOICE
+  WALK_IN
+  SARPANCH
+  WEB
+}
+
+enum RequestStatus {
+  NEW
+  CALLED_BACK
+  BOOKED
+  CLOSED
+}
+
+enum BookingStatus {
+  REQUESTED
+  WAITING_RAIN
+  CONFIRMED
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum ConfirmMethod {
+  OTP
+  ON_SCREEN
+}
+
+enum StuckPaidBy {
+  FARMER
+  DHARTI
+}
+
+enum LedgerKind {
+  CHARGE
+  PAYMENT
+  DEPOSIT
+  REFUND
+  DAMAGE
+  LATE_FEE
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  AFTER_MANDI
+}
+
+enum ToolType {
+  SPRAYER
+  PUMP
+}
+
+enum ToolStatus {
+  IN_STORE
+  OUT
+  DAMAGED
+}
+
+enum BreakdownStatus {
+  OPEN
+  FIXED
+}
+
+enum MessageChannel {
+  WHATSAPP
+  SMS
+}
+
+enum SubsidyStatus {
+  APPLIED
+  APPROVED
+  RECEIVED
+}
+
+// ---------- Places ----------
+
+model District {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  bighaToAcre Decimal @db.Decimal(6, 4) // acres per bigha
+
+  villages     Village[]
+  fields       Field[]
+  rainReadings RainReading[]
+}
+
+model Village {
+  id         String @id @default(cuid())
+  name       String
+  districtId String
+  lat        Float
+  lng        Float
+
+  district      District          @relation(fields: [districtId], references: [id])
+  distancesFrom VillageDistance[] @relation("DistanceFrom")
+  distancesTo   VillageDistance[] @relation("DistanceTo")
+  farmers       Farmer[]
+  fields        Field[]
+}
+
+// Directional: store a row for each direction.
+model VillageDistance {
+  fromVillageId String
+  toVillageId   String
+  km            Float
+  travelMinutes Int
+
+  fromVillage Village @relation("DistanceFrom", fields: [fromVillageId], references: [id])
+  toVillage   Village @relation("DistanceTo", fields: [toVillageId], references: [id])
+
+  @@id([fromVillageId, toVillageId])
+}
+
+// ---------- Staff ----------
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  phone        String   @unique
+  passwordHash String
+  role         Role
+  hourlyPay    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  leaves             OperatorLeave[]
+  operatorBookings   Booking[]         @relation("BookingOperator")
+  createdBookings    Booking[]         @relation("BookingCreatedBy")
+  reportedBreakdowns Breakdown[]
+  operatorPayments   OperatorPayment[]
+  auditLogs          AuditLog[]
+}
+
+model OperatorLeave {
+  id         String   @id @default(cuid())
+  operatorId String
+  from       DateTime
+  to         DateTime
+  reason     String
+  createdAt  DateTime @default(now())
+
+  operator User @relation(fields: [operatorId], references: [id])
+}
+
+model OperatorPayment {
+  id         String    @id @default(cuid())
+  operatorId String
+  periodFrom DateTime
+  periodTo   DateTime
+  hours      Decimal   @db.Decimal(10, 2)
+  amount     Int
+  paidAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  operator User @relation(fields: [operatorId], references: [id])
+}
+
+// ---------- Farmers ----------
+
+model Farmer {
+  id                String   @id @default(cuid())
+  name              String
+  phone             String   @unique
+  villageId         String
+  groupId           String?
+  language          Language @default(hi)
+  reliabilityScore  Int      @default(100) // 0-100
+  reliabilityReason String?
+  passbookToken     String   @unique @default(uuid()) // public /f/:passbookToken
+  billToken         String   @unique @default(uuid()) // public /bill/:token
+  createdAt         DateTime @default(now())
+
+  village       Village       @relation(fields: [villageId], references: [id])
+  group         FarmerGroup?  @relation("GroupMembers", fields: [groupId], references: [id])
+  ledGroups     FarmerGroup[] @relation("GroupLeader")
+  fields        Field[]
+  requests      Request[]
+  bookings      Booking[]
+  ledgerEntries LedgerEntry[]
+  reminders     Reminder[]
+  toolRentals   ToolRental[]
+  messages      Message[]
+}
+
+// Create the leader as a Farmer first, then the group, then set groupId on its members.
+model FarmerGroup {
+  id             String   @id @default(cuid())
+  name           String
+  leaderFarmerId String
+  createdAt      DateTime @default(now())
+
+  leader   Farmer      @relation("GroupLeader", fields: [leaderFarmerId], references: [id])
+  members  Farmer[]    @relation("GroupMembers")
+  rates    GroupRate[]
+  bookings Booking[]
+}
+
+model GroupRate {
+  groupId     String
+  machineType MachineType
+  rate        Int
+
+  group FarmerGroup @relation(fields: [groupId], references: [id])
+
+  @@id([groupId, machineType])
+}
+
+model Field {
+  id           String   @id @default(cuid())
+  farmerId     String
+  name         String
+  villageId    String
+  districtId   String
+  acres        Decimal  @db.Decimal(10, 2)
+  enteredValue Decimal  @db.Decimal(10, 2)
+  enteredUnit  AreaUnit
+  crop         Crop
+  createdAt    DateTime @default(now())
+
+  farmer   Farmer    @relation(fields: [farmerId], references: [id])
+  village  Village   @relation(fields: [villageId], references: [id])
+  district District  @relation(fields: [districtId], references: [id])
+  bookings Booking[]
+}
+
+// ---------- Machines ----------
+
+model Machine {
+  id                    String        @id @default(cuid())
+  name                  String
+  type                  MachineType
+  regNo                 String? // seed drills and straw reapers have none
+  engineHours           Decimal       @default(0) @db.Decimal(10, 2)
+  serviceIntervalHours  Int
+  lastServiceAtHours    Decimal       @default(0) @db.Decimal(10, 2)
+  expectedLitresPerHour Decimal?      @db.Decimal(10, 2) // null when it has no engine
+  status                MachineStatus @default(AVAILABLE)
+  purchasePrice         Int?
+  createdAt             DateTime      @default(now())
+
+  bookings        Booking[]       @relation("BookingMachine")
+  tractorBookings Booking[]       @relation("BookingTractor")
+  serviceRecords  ServiceRecord[]
+  breakdowns      Breakdown[]
+  dieselLogs      DieselLog[]
+  emis            Emi[]
+  subsidyClaims   SubsidyClaim[]
+}
+
+model RateCard {
+  id          String      @id @default(cuid())
+  machineType MachineType
+  season      Season
+  unit        Unit
+  rate        Int
+
+  @@unique([machineType, season])
+}
+
+// ---------- Requests, bookings, jobs ----------
+
+model Request {
+  id           String        @id @default(cuid())
+  source       RequestSource
+  phone        String
+  farmerId     String?
+  token        Int? // provisional, for the missed-call auto-reply
+  note         String?
+  audioUrl     String?
+  calledBackAt DateTime?
+  status       RequestStatus @default(NEW)
+  closedReason String?
+  lostDemand   Boolean       @default(false) // closed because no machine was free
+  machineType  MachineType?
+  createdAt    DateTime      @default(now())
+
+  farmer Farmer? @relation(fields: [farmerId], references: [id])
+}
+
+model Booking {
+  id                  String        @id @default(cuid())
+  token               Int
+  season              Season
+  farmerId            String
+  fieldId             String
+  groupId             String?
+  crop                Crop
+  machineType         MachineType
+  machineId           String?
+  tractorId           String? // pulls SEED_DRILL and STRAW_REAPER
+  operatorId          String?
+  start               DateTime?
+  end                 DateTime?
+  travelMinutesBefore Int           @default(0)
+  unit                Unit
+  rate                Int
+  estQty              Decimal       @db.Decimal(10, 2)
+  status              BookingStatus @default(REQUESTED)
+  priceOverrideReason String?
+  queueOverrideReason String?
+  suggestedFromJobId  String? // harvester job that suggested this straw reaper booking
+  createdBy           String // User id
+  createdAt           DateTime      @default(now())
+
+  farmer           Farmer       @relation(fields: [farmerId], references: [id])
+  field            Field        @relation(fields: [fieldId], references: [id])
+  group            FarmerGroup? @relation(fields: [groupId], references: [id])
+  machine          Machine?     @relation("BookingMachine", fields: [machineId], references: [id])
+  tractor          Machine?     @relation("BookingTractor", fields: [tractorId], references: [id])
+  operator         User?        @relation("BookingOperator", fields: [operatorId], references: [id])
+  createdByUser    User         @relation("BookingCreatedBy", fields: [createdBy], references: [id])
+  job              Job?         @relation("JobBooking")
+  suggestedFromJob Job?         @relation("StrawReaperSuggestion", fields: [suggestedFromJobId], references: [id])
+
+  @@unique([machineType, season, token])
+  @@index([machineId, start])
+  @@index([tractorId, start])
+  @@index([operatorId, start])
+  @@index([status])
+}
+
+// Created when the operator starts, so everything recorded later is optional.
+model Job {
+  id              String         @id @default(cuid())
+  bookingId       String         @unique
+  startMeter      Decimal        @db.Decimal(10, 2)
+  startMeterPhoto String?
+  startedAt       DateTime?
+  endMeter        Decimal?       @db.Decimal(10, 2)
+  endMeterPhoto   String?
+  endedAt         DateTime?
+  acresDone       Decimal?       @db.Decimal(10, 2)
+  photoUrl        String? // field photo
+  otp             String?
+  otpAttempts     Int            @default(0)
+  confirmMethod   ConfirmMethod?
+  confirmedByName String?
+  confirmedAt     DateTime?
+  stuckStartedAt  DateTime? // set while stuck, cleared on stop
+  stuckMinutes    Int            @default(0)
+  stuckReason     String?
+  stuckPaidBy     StuckPaidBy?
+  createdAt       DateTime       @default(now())
+
+  booking           Booking     @relation("JobBooking", fields: [bookingId], references: [id])
+  suggestedBookings Booking[]   @relation("StrawReaperSuggestion")
+  dieselLogs        DieselLog[]
+}
+
+model RainReading {
+  id         String   @id @default(cuid())
+  districtId String
+  date       DateTime
+  mm         Decimal  @db.Decimal(10, 2)
+  createdAt  DateTime @default(now())
+
+  district District @relation(fields: [districtId], references: [id])
+}
+
+// ---------- Money owed ----------
+
+model LedgerEntry {
+  id        String         @id @default(cuid())
+  farmerId  String
+  kind      LedgerKind
+  amount    Int
+  method    PaymentMethod?
+  refType   String? // e.g. Job, ToolRental
+  refId     String? // id in the refType table, so no foreign key
+  dueDate   DateTime?
+  note      String?
+  createdAt DateTime       @default(now())
+
+  farmer Farmer @relation(fields: [farmerId], references: [id])
+
+  @@index([farmerId])
+}
+
+model Reminder {
+  id         String    @id @default(cuid())
+  farmerId   String
+  nextDate   DateTime
+  lastSentAt DateTime?
+  count      Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  farmer Farmer @relation(fields: [farmerId], references: [id])
+}
+
+// ---------- Small tools ----------
+
+model Tool {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  type      ToolType
+  status    ToolStatus @default(IN_STORE)
+  createdAt DateTime   @default(now())
+
+  rentals ToolRental[]
+}
+
+model ToolRental {
+  id           String    @id @default(cuid())
+  toolId       String
+  farmerId     String
+  days         Int
+  outAt        DateTime  @default(now())
+  dueAt        DateTime
+  inAt         DateTime?
+  outCondition String
+  inCondition  String?
+  outPhoto     String
+  inPhoto      String?
+  deposit      Int       @default(1000)
+  rent         Int
+  lateDays     Int       @default(0)
+  lateFee      Int       @default(0)
+  damage       Int       @default(0)
+  refund       Int? // null until checked in
+  createdAt    DateTime  @default(now())
+
+  tool   Tool   @relation(fields: [toolId], references: [id])
+  farmer Farmer @relation(fields: [farmerId], references: [id])
+}
+
+// ---------- Maintenance and diesel ----------
+
+model ServiceRecord {
+  id        String   @id @default(cuid())
+  machineId String
+  atHours   Decimal  @db.Decimal(10, 2)
+  date      DateTime
+  notes     String?
+  createdAt DateTime @default(now())
+
+  machine    Machine     @relation(fields: [machineId], references: [id])
+  partUsages PartUsage[]
+}
+
+model SparePart {
+  id          String       @id @default(cuid())
+  name        String
+  machineType MachineType? // null = fits any machine
+  stock       Int          @default(0)
+  minStock    Int          @default(0)
+  createdAt   DateTime     @default(now())
+
+  usages     PartUsage[]
+  breakdowns Breakdown[]
+}
+
+model PartUsage {
+  id              String   @id @default(cuid())
+  serviceRecordId String?
+  breakdownId     String?
+  partId          String
+  qty             Int
+  createdAt       DateTime @default(now())
+
+  serviceRecord ServiceRecord? @relation(fields: [serviceRecordId], references: [id])
+  breakdown     Breakdown?     @relation(fields: [breakdownId], references: [id])
+  part          SparePart      @relation(fields: [partId], references: [id])
+}
+
+model Breakdown {
+  id          String          @id @default(cuid())
+  machineId   String
+  reportedBy  String // User id
+  at          DateTime        @default(now())
+  description String
+  partId      String?
+  photoUrl    String?
+  status      BreakdownStatus @default(OPEN)
+  fixedAt     DateTime?
+
+  machine        Machine     @relation(fields: [machineId], references: [id])
+  reportedByUser User        @relation(fields: [reportedBy], references: [id])
+  part           SparePart?  @relation(fields: [partId], references: [id])
+  partUsages     PartUsage[]
+}
+
+model DieselLog {
+  id        String   @id @default(cuid())
+  machineId String
+  jobId     String?
+  litres    Decimal  @db.Decimal(10, 2)
+  amount    Int
+  photoUrl  String?
+  at        DateTime @default(now())
+
+  machine Machine @relation(fields: [machineId], references: [id])
+  job     Job?    @relation(fields: [jobId], references: [id])
+}
+
+// ---------- Messages ----------
+
+model Message {
+  id        String         @id @default(cuid())
+  farmerId  String
+  event     String
+  textHi    String
+  textEn    String
+  channel   MessageChannel @default(WHATSAPP)
+  createdAt DateTime       @default(now())
+
+  farmer Farmer @relation(fields: [farmerId], references: [id])
+}
+
+// ---------- Finance and audit ----------
+
+model Emi {
+  id        String    @id @default(cuid())
+  machineId String
+  dueDate   DateTime
+  amount    Int
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  machine Machine @relation(fields: [machineId], references: [id])
+}
+
+model SubsidyClaim {
+  id         String        @id @default(cuid())
+  machineId  String
+  amount     Int
+  status     SubsidyStatus @default(APPLIED)
+  appliedAt  DateTime
+  approvedAt DateTime?
+  receivedAt DateTime?
+  createdAt  DateTime      @default(now())
+
+  machine Machine @relation(fields: [machineId], references: [id])
+}
+
+model AuditLog {
+  id       String   @id @default(cuid())
+  userId   String
+  action   String
+  entity   String
+  entityId String // id in the entity table, so no foreign key
+  reason   String?
+  at       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
