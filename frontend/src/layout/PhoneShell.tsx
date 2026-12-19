@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Languages, LogOut } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { NAV } from './nav'
 import { useAuth } from '@/auth/AuthContext'
+import { LanguageMenu } from '@/components/LanguageMenu'
 import { useT } from '@/i18n/I18nProvider'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -11,7 +12,7 @@ import { VoiceNav } from '@/components/VoiceNav'
 /** Operator layout: max 420px wide, big touch targets, bottom tab bar. */
 export function PhoneShell() {
   const { user, logout } = useAuth()
-  const { t, lang, setLang } = useT()
+  const { t } = useT()
   const navigate = useNavigate()
   const location = useLocation()
   const tabs = NAV.filter((n) => n.roles.includes('OPERATOR'))
@@ -25,9 +26,7 @@ export function PhoneShell() {
             <div className="font-semibold">{user?.name}</div>
           </div>
           <div className="flex gap-1">
-            <Button size="sm" variant="ghost" className="text-inherit hover:bg-white/10 hover:text-white" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}>
-              <Languages /> {lang === 'en' ? 'हिंदी' : 'EN'}
-            </Button>
+            <LanguageMenu className="text-inherit hover:bg-white/10 hover:text-white" />
             <Button size="icon" variant="ghost" className="text-inherit hover:bg-white/10 hover:text-white" aria-label={t('top.logout')} onClick={() => { logout(); navigate('/login') }}>
               <LogOut />
             </Button>
