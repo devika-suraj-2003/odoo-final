@@ -133,6 +133,12 @@ enum MessageChannel {
   SMS
 }
 
+enum MessageStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
 enum SubsidyStatus {
   APPLIED
   APPROVED
@@ -230,7 +236,7 @@ model Farmer {
   villageId         String
   groupId           String?
   language          Language @default(hi)
-  reliabilityScore  Int      @default(100) // 0-100
+  reliabilityScore  Int      @default(60) // 0-100
   reliabilityReason String?
   passbookToken     String   @unique @default(uuid()) // public /f/:passbookToken
   billToken         String   @unique @default(uuid()) // public /bill/:token
@@ -562,14 +568,16 @@ model DieselLog {
 
 model Message {
   id        String         @id @default(cuid())
-  farmerId  String
+  farmerId  String? // null when the number is not a known farmer
+  phone     String // the number the message went to
   event     String
   textHi    String
   textEn    String
   channel   MessageChannel @default(WHATSAPP)
+  status    MessageStatus  @default(SENT)
   createdAt DateTime       @default(now())
 
-  farmer Farmer @relation(fields: [farmerId], references: [id])
+  farmer Farmer? @relation(fields: [farmerId], references: [id])
 }
 
 // ---------- Finance and audit ----------
@@ -577,6 +585,8 @@ model Message {
 model Emi {
   id        String    @id @default(cuid())
   machineId String
+  lender    String?
+  principal Int? // loan amount, same on every EMI of the loan
   dueDate   DateTime
   amount    Int
   paidAt    DateTime?
@@ -588,6 +598,7 @@ model Emi {
 model SubsidyClaim {
   id         String        @id @default(cuid())
   machineId  String
+  scheme     String?
   amount     Int
   status     SubsidyStatus @default(APPLIED)
   appliedAt  DateTime

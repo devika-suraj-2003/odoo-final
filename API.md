@@ -64,6 +64,7 @@ Password for all four: `demo123`
 | ToolStatus | IN_STORE, OUT, DAMAGED |
 | BreakdownStatus | OPEN, FIXED |
 | MessageChannel | WHATSAPP, SMS |
+| MessageStatus | QUEUED, SENT, FAILED |
 | SubsidyStatus | APPLIED, APPROVED, RECEIVED |
 
 ### Business rules
@@ -123,7 +124,7 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 | `middleware/validate` | `validate({ body, query, params })` with zod schemas |
 | `lib/errors` | `throw new HttpError(409, "message", { field: "reason" })` |
 | `lib/prisma` | `prisma`, and the type `Db` for an optional `tx` |
-| `services/messageService` | `create(farmerId, event, vars, tx?)` saves a message |
+| `services/messageService` | `create(farmerId, event, vars, tx?)` saves a message. Pass `{ phone }` instead of the id when the number may be unknown |
 | `services/ledgerService` | `charge(input, tx?)`, `payment(input, tx?)`, `balance(farmerId, tx?)` |
 | `services/strawReaperService` | `onHarvestDone(job, tx?)` |
 
@@ -134,7 +135,9 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 
 ### Seed notes
 
-- The schema default for `Farmer.reliabilityScore` is 100, but scores start at **60**. Set it explicitly.
+- `Farmer.reliabilityScore` starts at 60 by default.
+- `Message.phone` is required: use the farmer's phone.
+- Give every EMI of one loan the same `lender` and `principal`.
 - `passbookToken` and `billToken` are generated automatically.
 - Add one RateCard per machine type and season: 4 types x 2 seasons = 8 rows.
 - VillageDistance needs a row for each direction.
@@ -243,10 +246,12 @@ Names and phone are joined. `job` is `null` until the operator starts. The OTP i
 
 ### Message
 
+`farmerId` and `farmerName` are `null` when the number is not a known farmer. `phone` is always set.
+
 ```json
 {
   "id": "msg_1", "farmerId": "far_shivram", "farmerName": "Shivram Patel", "phone": "9893011122",
-  "event": "BOOKING_CONFIRMED", "channel": "WHATSAPP",
+  "event": "BOOKING_CONFIRMED", "channel": "WHATSAPP", "status": "SENT",
   "textHi": "राम राम Shivram Patel जी, आपका सीड ड्रिल 20/6 को 6:00 बजे आएगा। टोकन #104। - धरती",
   "textEn": "Ram Ram Shivram Patel ji, your seed drill will come on 20/6 at 6:00. Token #104. - Dharti",
   "createdAt": "2026-06-12T06:10:00.000Z"
@@ -275,15 +280,16 @@ File: `auth.ts`
 - **Response 200:** `{ "id": "usr_athul", "name": "Athul", "role": "MANAGER", "phone": "9000000002" }`
 - **Errors:** 401 if the user no longer exists
 
-#### POST /api/auth/register
-- **Auth:** Public for OPERATOR and MECHANIC. Creating an OWNER or MANAGER needs an OWNER token.
-- **Request:** `{ "name": "Raju Verma", "phone": "9000000005", "role": "OPERATOR", "password": "demo123" }`
-- **Response 201:** same shape as login
-- **Errors:** 403 OWNER or MANAGER without an OWNER token; 409 `details.phone` already registered
-
 #### GET /api/users
 - **Auth:** OWNER
 - **Response 200:** `[{ "id": "usr_gautham", "name": "Gautham", "role": "OPERATOR", "phone": "9000000003", "hourlyPay": 120 }]`
+
+#### POST /api/users
+There is no public sign-up.
+- **Auth:** OWNER can create any role. MANAGER can create only OPERATOR and MECHANIC.
+- **Request:** `{ "name": "Raju Verma", "phone": "9000000005", "role": "OPERATOR", "password": "demo123", "hourlyPay": 120 }` (`hourlyPay` is optional, default 0)
+- **Response 201:** `{ "id": "usr_raju", "name": "Raju Verma", "role": "OPERATOR", "phone": "9000000005", "hourlyPay": 120 }`. No token: the new user logs in on their own.
+- **Errors:** 403 a MANAGER creating an OWNER or MANAGER; 409 `details.phone` already registered
 
 #### GET /api/operators
 - **Auth:** Any role
@@ -394,8 +400,7 @@ File: `farmers.ts`
 #### POST /api/requests
 - **Auth:** Staff
 - **Request:** `{ "source": "MISSED_CALL", "phone": "9893011122", "note": "Wants a seed drill", "machineType": "SEED_DRILL", "audioUrl": "/uploads/voice-14.ogg" }` (only `source` and `phone` are required)
-- **Response 201:** the request, plus `message`. The farmer is matched by phone. A MISSED_CALL gets a provisional `token`, and `message` is the reply to show: `{ "textHi": "राम राम, आपका कॉल मिला। टोकन #14।", "textEn": "Ram Ram, we got your call. Token #14." }`. For other sources `message` is `null`.
-- **Note:** the reply is saved in the messages log only if the phone belongs to a known farmer.
+- **Response 201:** the request, plus `message`. The farmer is matched by phone. A MISSED_CALL gets a provisional `token`, and `message` is the auto-reply (MISSED_CALL_ACK), a full `Message`. It is sent and saved for unknown numbers too. For other sources `message` is `null`.
 
 #### PATCH /api/requests/:id
 - **Auth:** Staff
@@ -932,10 +937,10 @@ File: `finance.ts`
 
 #### GET /api/finance/loans
 - **Auth:** OWNER
-- **Response 200:** one row per machine that has EMIs. `emis[].status` is `PAID`, `DUE` or `OVERDUE`. `coveragePct` is machine income this month / EMI this month.
+- **Response 200:** one row per machine that has EMIs. `emis[].status` is `PAID`, `DUE` or `OVERDUE`. `coveragePct` is machine income this month / EMI this month. `lender` and `principal` can be `null`.
 ```json
 [{
-  "machineId": "mac_tractor7", "machineName": "Tractor 7", "emi": 31500, "months": 48, "paidMonths": 9,
+  "machineId": "mac_tractor7", "machineName": "Tractor 7", "lender": "Mahindra Finance", "principal": 1300000, "emi": 31500, "months": 48, "paidMonths": 9,
   "nextDue": "2026-07-05T00:00:00.000Z", "coveragePct": 142,
   "emis": [{ "id": "emi_10", "dueDate": "2026-07-05T00:00:00.000Z", "amount": 31500, "paidAt": null, "status": "DUE" }]
 }]
@@ -949,11 +954,11 @@ File: `finance.ts`
 
 #### GET /api/finance/subsidies
 - **Auth:** OWNER
-- **Response 200:** `[{ "id": "sub_1", "machineId": "mac_harvester2", "machineName": "Harvester 2", "purchasePrice": 2400000, "amount": 960000, "status": "APPLIED", "appliedAt": "2026-04-02T00:00:00.000Z", "approvedAt": null, "receivedAt": null }]`
+- **Response 200:** `[{ "id": "sub_1", "machineId": "mac_harvester2", "machineName": "Harvester 2", "scheme": "SMAM", "purchasePrice": 2400000, "amount": 960000, "status": "APPLIED", "appliedAt": "2026-04-02T00:00:00.000Z", "approvedAt": null, "receivedAt": null }]`
 
 #### POST /api/finance/subsidies
 - **Auth:** OWNER
-- **Request:** `{ "machineId": "mac_harvester2", "appliedAt": "2026-04-02T00:00:00.000Z" }`
+- **Request:** `{ "machineId": "mac_harvester2", "scheme": "SMAM", "appliedAt": "2026-04-02T00:00:00.000Z" }` (`scheme` is optional)
 - **Response 201:** the claim, with `amount` = 40% of the purchase price
 - **Errors:** 404; 409 the machine has a claim already, or no purchase price
 
@@ -1025,13 +1030,13 @@ File: `dashboard.ts`
 
 #### GET /api/messages
 - **Auth:** Staff. *Paged*, newest first.
-- **Request:** `?farmerId=far_shivram&event=BILL_READY`
+- **Request:** `?farmerId=far_shivram&event=BILL_READY&status=FAILED`
 - **Response 200:** `{ "items": [Message], "total": 1 }`
 
 #### POST /api/messages/:id/resend
 - **Auth:** Staff
 - **Request:** no body
-- **Response 201:** a new `Message` with the same text
+- **Response 200:** the same `Message`, with `status` SENT
 - **Errors:** 404
 
 ---
@@ -1115,6 +1120,7 @@ For Dhananjay: everything to change in `api.ts`, `extra.ts` and `types.ts`. Anyt
 
 | Old | New |
 |---|---|
+| POST /auth/register | Removed, with the public sign-up tab. Staff add users with POST /users, which returns the user and no token |
 | POST /op/jobs/:id/stuck `{ minutes, reason }` | POST /op/jobs/:id/stuck/start, then /stuck/stop `{ stuckReason, stuckPaidBy? }` |
 | POST /op/jobs/:id/finish | POST /op/jobs/:id/end (readings, sends the OTP), then /op/jobs/:id/confirm (OTP or on screen) |
 | POST /finance/loans/:id/pay | POST /finance/loans/:machineId/pay |
@@ -1123,7 +1129,6 @@ For Dhananjay: everything to change in `api.ts`, `extra.ts` and `types.ts`. Anyt
 
 | Endpoint | Change |
 |---|---|
-| POST /auth/register | OWNER and MANAGER accounts need an OWNER token |
 | POST /bookings, /bookings/check | `lines[].qty` is `lines[].estQty`; `unit` is not needed; a changed `rate` needs `priceOverrideReason`; new optional `requestId` |
 | PATCH /bookings/:id | `status` can only be CONFIRMED or CANCELLED. The Start and Mark done buttons on the queue page must go: the operator's job does that |
 | PATCH /requests/:id | Send `requestId` with the booking instead of setting BOOKED before the form opens |
@@ -1147,7 +1152,8 @@ For Dhananjay: everything to change in `api.ts`, `extra.ts` and `types.ts`. Anyt
 | Booking | `machineName` "Seed Drill 1 + Tractor 1" | `machineName` and `tractorName` |
 | Clash | `token: number` | `token` can be `null` (leave or breakdown) |
 | BookingMessage, SentMessage | `text` | `textHi` and `textEn` |
-| SentMessage | `at`, `status` | `createdAt`; there is no `status` |
+| SentMessage | `at` | `createdAt` |
+| SentMessage | `farmerName` always set | `farmerName` is `null` for unknown numbers; show `phone` |
 | GET /messages | array | Paged `{ items, total }` |
 | LedgerEntry | `date`, `text` | `createdAt`, `note` |
 | LedgerEntry | `amount` below 0 for payments | `amount` is always positive; use `signedAmount` for the sign |
@@ -1161,8 +1167,8 @@ For Dhananjay: everything to change in `api.ts`, `extra.ts` and `types.ts`. Anyt
 | ServiceRecord | `at`, `note`, `by` | `date`, `notes`; there is no `by` |
 | RainLog | `at`, `by` | `date`; there is no `by` |
 | PayRow | `rate` | `hourlyPay` |
-| Loan | `id`, `machine` | `machineId`, `machineName`; there is no `lender` or `principal` |
-| Subsidy | `scheme`, `machine`, `updatedAt` | `machineName`, `appliedAt`, `approvedAt`, `receivedAt`; there is no `scheme` |
+| Loan | `id`, `machine` | `machineId`, `machineName` |
+| Subsidy | `machine`, `updatedAt` | `machineName`, `appliedAt`, `approvedAt`, `receivedAt` |
 | Subsidy | `VERIFIED`, `SANCTIONED` | `APPROVED` |
 | Settings | `bigha[].acresPerBigha`, `smsPhone` | `bigha[].bighaToAcre`; there is no `smsPhone` |
 | OwnerDash | `lostDemand.acres` | Removed: requests have no acres |

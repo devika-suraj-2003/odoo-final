@@ -26,7 +26,10 @@ async function withFarmer(run: (tx: Db, farmerId: string) => Promise<void>) {
 it("messageService saves Hindi and English text with the farmer's name", () =>
   withFarmer(async (tx, farmerId) => {
     const saved = await messageService.create(farmerId, "PAYMENT_RECEIVED", { amount: 500, balance: 1300 }, tx);
-    expect(saved).toMatchObject({ farmerId, event: "PAYMENT_RECEIVED", channel: "WHATSAPP" });
+    expect(saved).toMatchObject({ farmerId, event: "PAYMENT_RECEIVED", channel: "WHATSAPP", status: "SENT" });
+    const farmer = await tx.farmer.findUniqueOrThrow({ where: { id: farmerId } });
+    expect(saved.phone).toBe(farmer.phone);
+    expect(farmer.reliabilityScore).toBe(60);
     for (const text of [saved.textHi, saved.textEn]) {
       expect(text).toContain("Shivram Patel");
       expect(text).toContain("1300");
@@ -34,6 +37,16 @@ it("messageService saves Hindi and English text with the farmer's name", () =>
     }
     await expect(messageService.create("nobody", "JOB_OTP", { otp: "1234" }, tx)).rejects.toMatchObject({ status: 404 });
     await expect(messageService.create(farmerId, "JOB_OTP", {}, tx)).rejects.toThrow("{otp}");
+  }));
+
+it("messageService works with only a phone, and links it when the farmer is known", () =>
+  withFarmer(async (tx, farmerId) => {
+    const unknown = await messageService.create({ phone: "0000000000" }, "MISSED_CALL_ACK", { token: 14 }, tx);
+    expect(unknown).toMatchObject({ farmerId: null, phone: "0000000000", status: "SENT" });
+    expect(unknown.textHi).toContain("14");
+
+    const { phone } = await tx.farmer.findUniqueOrThrow({ where: { id: farmerId } });
+    expect(await messageService.create({ phone }, "MISSED_CALL_ACK", { token: 15 }, tx)).toMatchObject({ farmerId, phone });
   }));
 
 it("every template uses the same placeholders in Hindi and English", () => {

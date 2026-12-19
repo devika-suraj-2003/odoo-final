@@ -14,10 +14,7 @@ function fill(text: string, event: MessageEvent, vars: MessageVars) {
   });
 }
 
-/**
- * Text only, nothing saved. For a missed call from an unknown number:
- * Message rows need a farmerId, so that reply can be shown but not stored.
- */
+/** Text only, nothing saved. For previews. */
 export function render(event: MessageEvent, vars: MessageVars) {
   return {
     textHi: fill(templates[event].hi, event, vars),
@@ -25,18 +22,25 @@ export function render(event: MessageEvent, vars: MessageVars) {
   };
 }
 
-/** Saves the message. {farmerName} is filled in from the farmer. Pass tx inside a transaction. */
+/**
+ * Saves the message. Pass a farmer id, or { phone } for a number that may not be a known farmer.
+ * {farmerName} is filled in when the farmer is known. Pass tx inside a transaction.
+ */
 export async function create(
-  farmerId: string,
+  to: string | { phone: string },
   event: MessageEvent,
   vars: MessageVars = {},
   tx: Db = prisma,
 ): Promise<Message> {
-  const farmer = await tx.farmer.findUnique({ where: { id: farmerId }, select: { name: true } });
-  if (!farmer) throw new HttpError(404, "Farmer not found");
-  return tx.message.create({
-    data: { farmerId, event, ...render(event, { farmerName: farmer.name, ...vars }) },
+  const farmer = await tx.farmer.findUnique({
+    where: typeof to === "string" ? { id: to } : to,
+    select: { id: true, name: true, phone: true },
   });
+  if (!farmer && typeof to === "string") throw new HttpError(404, "Farmer not found");
+
+  const phone = typeof to === "string" ? farmer!.phone : to.phone;
+  const text = render(event, farmer ? { farmerName: farmer.name, ...vars } : vars);
+  return tx.message.create({ data: { farmerId: farmer?.id, phone, event, ...text } });
 }
 
 export const messageService = { create, render };
