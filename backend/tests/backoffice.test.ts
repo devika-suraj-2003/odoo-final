@@ -519,7 +519,8 @@ it("messages: filtered by farmer, and sent again", async () => {
 
 // ---------- The contract ----------
 
-const contract = readFileSync(path.join(__dirname, "../../API.md"), "utf8");
+// Git on Windows may check API.md out with CRLF line endings.
+const contract = readFileSync(path.join(__dirname, "../../API.md"), "utf8").replace(/\r\n/g, "\n");
 
 /** The first JSON example after the heading, for example "#### GET /api/khata". */
 function example(heading: string, after = "Response 2") {
