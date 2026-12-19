@@ -20,5 +20,11 @@ export const NEXT_FREE_DAYS = 7;
 /** Used when two villages have no VillageDistance row, so a missing row never means "no travel". */
 export const DEFAULT_TRAVEL_MINUTES = 60;
 
+/** Wrong codes before the farmer has to confirm on the operator's screen. */
+export const OTP_TRIES = 3;
+
+/** Warn when the acres done differ from the saved field by more than this share. */
+export const ACRES_WARNING = 0.2;
+
 /** Soybean is sown after this much rain since 1 June. */
 export const RAIN_THRESHOLD_MM = 100;

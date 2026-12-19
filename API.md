@@ -30,6 +30,7 @@ Password for all four: `demo123`
   | 403 | Your role is not allowed |
   | 404 | Not found |
   | 409 | Conflict: clash, duplicate, or not allowed in the current state |
+  | 423 | Only POST /op/jobs/:id/confirm: too many wrong codes |
 
   Any endpoint with input can return 400. Any endpoint that isn't public can return 401 and 403. The **Errors** line lists only what is specific to that endpoint.
 - **Booking clash:** `409` with `details.clash`, see [Clash](#clash).
@@ -37,7 +38,7 @@ Password for all four: `demo123`
 - **Ids** are strings (cuid). The examples use short ones such as `"far_shivram"`.
 - **Money** is whole rupees (integer). **Acres, hours, litres and mm** are JSON numbers with up to 2 decimals.
 - **Times** are ISO strings in UTC. A `date` filter such as `2026-06-20` means that day in IST.
-- **Photos:** send a data URL (`data:image/jpeg;base64,...`) or a `/uploads/...` path. The response always has a `/uploads/...` path. A request body can be up to 15 MB.
+- **Photos:** send a data URL (`data:image/jpeg;base64,...`) or a `/uploads/...` path. The response always has a `/uploads/...` path. The job steps also take `multipart/form-data` with a file in the same field. A request body can be up to 15 MB.
 - **Phone:** 10 digits starting with 6-9.
 - **Optional fields** are marked `?`. Empty values come back as `null`.
 
@@ -130,7 +131,8 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 | `services/ledgerService` | `charge(input, tx?)`, `payment(input, tx?)`, `balance(farmerId, tx?)`, `balances(farmerIds, tx?)` for lists |
 | `services/pricingService` | `getRate(machineType, season, groupId?, tx?)`, `seasonFor(at?)` from a date, `cropSeason(crop)` without one |
 | `services/bookingView` | `bookingInclude` and `toBooking(row)` build the `Booking` shape |
-| `lib/schemas`, `lib/time` | zod pieces (`phone`, `id`, `paging`); `istDay(at?)`, `istDate("2026-06-20")` |
+| `services/photoService` | `storePhoto(photo)` saves a data URL and returns the `/uploads/...` path. Check the input with `photo` from `lib/schemas` |
+| `lib/schemas`, `lib/time` | zod pieces (`phone`, `id`, `time`, `photo`, `paging`); `istDay(at?)`, `istDate("2026-06-20")` |
 | `messages/format` | `machineLabel[type]`, `dateText(at)` and `timeText(at)` for {machine}, {date} and {time}. A value can be `{ hi, en }` when the two languages differ |
 | `services/strawReaperService` | `onHarvestDone(job, tx?)` |
 
@@ -616,59 +618,77 @@ File: `queue.ts`. The public board is under [Public pages](#public-pages).
 
 ## Operator phone: jobs
 
-File: `jobs.ts`. `:id` is the **booking** id. Operators can only open their own jobs (403 otherwise).
+File: `jobs.ts`. `:id` is the **booking** id. Operators can only open their own jobs (403 otherwise). A manager or owner can do every step for them.
+
+**OpJob** is a `Booking` with these extra fields. `photos` is the proof trail, with only the photos that exist.
+
+```json
+{
+  "id": "bkg_104", "fieldAcres": 3, "fieldEnteredValue": 12, "fieldEnteredUnit": "BIGHA",
+  "mapsUrl": "https://www.google.com/maps/search/?api=1&query=22.97,75.83",
+  "photos": [
+    { "kind": "START_METER", "url": "/uploads/104-start.jpg", "at": "2026-06-20T00:35:00.000Z" },
+    { "kind": "END_METER", "url": "/uploads/104-end.jpg", "at": "2026-06-20T03:05:00.000Z" },
+    { "kind": "FIELD", "url": "/uploads/104-field.jpg", "at": "2026-06-20T03:05:00.000Z" }
+  ]
+}
+```
+
+**JobBill** is the answer of /end (a preview) and /confirm (the real bill). `warning` is a text when `acres` differs more than 20% from the saved field, otherwise `null`.
+
+```json
+{
+  "booking": { "id": "bkg_104" }, "hours": 2.5, "acres": 3, "stuckMinutes": 20, "stuckPaidBy": "DHARTI",
+  "unit": "ACRE", "rate": 900, "billQty": 3, "amount": 2700, "warning": null
+}
+```
+
+**Offline mode:** without signal the phone saves the request and sends it later. Every step takes an optional `at`, the time it really happened, which is used instead of the server time. A time in the future counts as now. /start, /end and /confirm can be sent again: they return 200 with the saved job, and nothing is billed twice.
 
 #### GET /api/op/jobs
 - **Auth:** OPERATOR
 - **Request:** `?date=2026-06-20` (default: today)
-- **Response 200:** array of `Booking`, by start time
+- **Response 200:** array of `OpJob`, by start time. Only CONFIRMED and IN_PROGRESS; a job still running from an earlier day is included.
 
 #### GET /api/op/jobs/:id
 - **Auth:** OPERATOR, Staff
-- **Response 200:** `Booking`
+- **Response 200:** `OpJob`
 - **Errors:** 404
 
-#### POST /api/op/jobs/:id/on-way
-- **Auth:** OPERATOR
-- **Request:** no body
-- **Response 200:** `Message` (OPERATOR_ON_WAY, sent to the farmer)
-- **Errors:** 404; 409 booking is not CONFIRMED
-
 #### POST /api/op/jobs/:id/start
-- **Auth:** OPERATOR
-- **Request:** `{ "startMeter": 1240.5, "startMeterPhoto": "data:image/jpeg;base64,..." }`
-- **Response 200:** `Booking`, now IN_PROGRESS
-- **Errors:** 400 meter is below the machine's last reading; 404; 409 booking is not CONFIRMED
+Sends the farmer OPERATOR_ON_WAY.
+- **Auth:** OPERATOR, Staff
+- **Request:** `{ "startMeter": 1240.5, "startMeterPhoto": "data:image/jpeg;base64,...", "at": "2026-06-20T00:35:00.000Z" }` (`at` is optional)
+- **Response 200:** `OpJob`, now IN_PROGRESS
+- **Errors:** 400 meter is below the last reading of the tractor or machine; 404; 409 booking is not CONFIRMED
 
 #### POST /api/op/jobs/:id/stuck/start
-- **Auth:** OPERATOR
-- **Request:** no body
-- **Response 200:** `Booking` with `job.stuckStartedAt` set. Run the timer from it.
-- **Errors:** 409 not in progress, or already stuck
+- **Auth:** OPERATOR, Staff
+- **Request:** no body, or `{ "at": "2026-06-20T01:10:00.000Z" }`
+- **Response 200:** `OpJob` with `job.stuckStartedAt` set. Run the timer from it.
+- **Errors:** 409 not in progress, already ended, or already stuck
 
 #### POST /api/op/jobs/:id/stuck/stop
-- **Auth:** OPERATOR
-- **Request:** `{ "stuckReason": "Wet black soil", "stuckPaidBy": "DHARTI" }` (`stuckPaidBy` is optional)
-- **Response 200:** `Booking`. The minutes are added to `job.stuckMinutes`.
+- **Auth:** OPERATOR, Staff
+- **Request:** `{ "stuckReason": "Wet black soil", "stuckPaidBy": "DHARTI", "at": "2026-06-20T01:30:00.000Z" }` (`stuckPaidBy` and `at` are optional; `stuckPaidBy` counts for all stuck time of the job)
+- **Response 200:** `OpJob`. The minutes are added to `job.stuckMinutes`.
 - **Errors:** 400 reason missing; 409 not stuck
 
 #### POST /api/op/jobs/:id/end
-Saves the readings and sends the farmer a 4-digit OTP. Calling it again before the farmer confirms corrects the readings and sends a new OTP.
-- **Auth:** OPERATOR
-- **Request:** `{ "endMeter": 1243, "endMeterPhoto": "data:image/jpeg;base64,...", "acresDone": 3, "photoUrl": "data:image/jpeg;base64,...", "at": "2026-06-20T02:05:00.000Z" }` (`endMeterPhoto` and `at` are optional, see Offline mode below)
-- **Response 200:** `{ "booking": Booking, "billQty": 3, "amount": 2700 }`, a preview of the bill
+Saves the readings and sends the farmer a 4-digit OTP. Calling it again with other readings before the farmer confirms corrects them and sends a new OTP; with the same readings nothing changes.
+- **Auth:** OPERATOR, Staff
+- **Request:** `{ "endMeter": 1243, "endMeterPhoto": "data:image/jpeg;base64,...", "acresDone": 3, "photoUrl": "data:image/jpeg;base64,...", "at": "2026-06-20T02:05:00.000Z" }` (`endMeterPhoto` and `at` are optional)
+- **Response 200:** `JobBill`, a preview
 - **Errors:** 400 `endMeter` must be above `startMeter`, `acresDone` above 0; 409 not in progress, or still stuck
 
 #### POST /api/op/jobs/:id/confirm
-Adds the CHARGE, updates engine hours, marks the booking DONE, sends BILL_READY and, for a harvester, suggests a straw reaper.
-- **Auth:** OPERATOR
+Adds the CHARGE, updates engine hours, marks the booking DONE, sends BILL_READY and, for a harvester, suggests a straw reaper. All of it or nothing.
+- **Auth:** OPERATOR, Staff
 - **Request:** `{ "confirmMethod": "OTP", "otp": "4821" }`, or without signal `{ "confirmMethod": "ON_SCREEN", "confirmedByName": "Shivram Patel", "at": "2026-06-20T02:08:00.000Z" }` (`at` is optional)
-- **Response 200:** `{ "booking": Booking, "billQty": 3, "amount": 2700 }`
-- **Errors:** 400 `{ "error": "Wrong code. Ask the farmer to read it again.", "details": { "otp": "wrong", "attemptsLeft": 2 } }`; 409 after 3 wrong tries (`details.otp` is `locked`: use ON_SCREEN), job not ended yet, or already confirmed
+- **Response 200:** `JobBill`
+- **Errors:** 400 `{ "error": "Wrong code. Ask the farmer to read it again.", "details": { "otp": "wrong", "attemptsLeft": 2 } }`; **423** from the 3rd wrong code on (`details.otp` is `locked`: use ON_SCREEN, also after a corrected /end); 409 job not ended yet
 
-**Offline mode:** without signal the phone saves the request and sends it later. `at` is when it really happened. If it is sent, it is used instead of the server time for `endedAt` (end) and `confirmedAt` (confirm).
-
-**How the bill is worked out:** HOUR bookings use `endMeter - startMeter`, minus stuck time if DHARTI pays. ACRE bookings use `acresDone`. `amount` = quantity x `rate`, rounded to whole rupees.
+**How the bill is worked out:** HOUR bookings use `endMeter - startMeter`, minus stuck time if DHARTI pays. ACRE bookings use `acresDone`. `amount` = quantity x `rate`, rounded to whole rupees. If that is 0, no CHARGE is added. The engine hours of the machine and its tractor both go up by `endMeter - startMeter`.
 
 ## Breakdown reporting
 

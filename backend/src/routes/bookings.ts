@@ -3,7 +3,7 @@ import { BookingStatus, MachineStatus, MachineType } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { id, idParams, paging } from "../lib/schemas";
+import { id, idParams, paging, time } from "../lib/schemas";
 import { requireAuth, requireStaff } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import * as bookingService from "../services/bookingService";
@@ -13,7 +13,6 @@ import { freeNow, schedule } from "../services/scheduleService";
 export const bookingsRouter = Router();
 
 const withId = validate({ params: idParams });
-const time = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
 const reason = z.string().trim().min(3, "Give a reason").max(300);
 const line = z.object({ farmerId: id, fieldId: id, estQty: z.number().positive().max(1000).optional() });
 
