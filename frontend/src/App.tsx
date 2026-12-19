@@ -32,6 +32,7 @@ import { Rain } from '@/pages/rain/Rain'
 import { Dashboard } from '@/pages/owner/Dashboard'
 import { Emi } from '@/pages/owner/Emi'
 import { Demand } from '@/pages/owner/Demand'
+import { VillageMap } from '@/pages/owner/VillageMap'
 import { Payroll } from '@/pages/owner/Payroll'
 import { Messages } from '@/pages/owner/Messages'
 import { SettingsPage } from '@/pages/owner/SettingsPage'
@@ -65,6 +66,7 @@ const desk: { path: string; titleKey?: string; title?: string; roles: Role[]; el
   { path: '/diesel', roles: OM, element: <DieselLog /> },
   { path: '/emi', roles: OWNER, element: <Emi /> },
   { path: '/demand', roles: OWNER, element: <Demand /> },
+  { path: '/village-map', roles: OM, element: <VillageMap /> },
   { path: '/payroll', roles: OWNER, element: <Payroll /> },
   { path: '/settings', roles: OWNER, element: <SettingsPage /> },
   { path: '/mechanic', roles: ['MECHANIC', 'OWNER', 'MANAGER'], element: <ServiceBoard /> },

@@ -704,6 +704,45 @@ async function main() {
     skipDuplicates: true,
   });
 
+  // Waiting requests from neighbouring villages, so the village map has hot spots
+  // and the group trip planner can put nearby farmers on one machine run.
+  const WAITING_TOKEN = 200;
+  const waitingSpecs: { type: MachineType; villages: [string, number][] }[] = [
+    { type: "SEED_DRILL", villages: [["Sanwer", 2], ["Depalpur", 1], ["Mhow", 1], ["Nemawar", 1]] },
+    { type: "TRACTOR_ROTAVATOR", villages: [["Tonk Khurd", 2], ["Sonkatch", 1], ["Hatpipliya", 1], ["Rau", 1]] },
+    { type: "HARVESTER", villages: [["Palda", 2], ["Kanadia", 1], ["Bagli", 1]] },
+    { type: "STRAW_REAPER", villages: [["Simrol", 1], ["Manglia", 1]] },
+  ];
+  for (const { type, villages } of waitingSpecs) {
+    let token = WAITING_TOKEN;
+    for (const [villageName, farmers] of villages) {
+      const villageId = villageSpecs.find((v) => v.name === villageName)!.id;
+      for (const field of fieldSpecs.filter((f) => f.villageId === villageId).slice(0, farmers)) {
+        token += 1;
+        const hourly = type === "TRACTOR_ROTAVATOR";
+        await prisma.booking.upsert({
+          where: { machineType_season_token: { machineType: type, season: "RABI", token } },
+          create: {
+            id: seedId(`booking:${type}:RABI:waiting:${token}`),
+            token,
+            season: "RABI",
+            farmerId: field.farmerId,
+            fieldId: field.id,
+            crop: field.crop,
+            machineType: type,
+            unit: hourly ? "HOUR" : "ACRE",
+            rate: rateByType[type].RABI,
+            estQty: hourly ? 3 : field.acres,
+            status: "REQUESTED",
+            createdBy: ownerId,
+            createdAt: daysAgo(token % 3),
+          },
+          update: {},
+        });
+      }
+    }
+  }
+
   const messageFarmer = persistedFarmers[0];
   await prisma.message.createMany({
     data: [{

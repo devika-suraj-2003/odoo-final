@@ -1,6 +1,6 @@
 import {
   BarChart3, Grid3x3, CalendarDays, CloudRain, ClipboardList, Fuel, HandCoins, Home, IndianRupee, ListOrdered, MessageSquare,
-  PlusCircle, Settings, Tractor, Users, UsersRound, Wrench, Package, Sprout, AlertTriangle, Clock, ListChecks, type LucideIcon,
+  PlusCircle, Settings, MapPinned, Tractor, Users, UsersRound, Wrench, Package, Sprout, AlertTriangle, Clock, ListChecks, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/types'
 
@@ -18,6 +18,7 @@ const OM: Role[] = ['OWNER', 'MANAGER']
 export const NAV: NavItem[] = [
   { to: '/dashboard', label: 'nav.dashboard', icon: BarChart3, roles: ['OWNER'], group: 'overview' },
   { to: '/demand', label: 'nav.demand', icon: Grid3x3, roles: ['OWNER'], group: 'overview' },
+  { to: '/village-map', label: 'nav.villageMap', icon: MapPinned, roles: OM, group: 'overview' },
   { to: '/today', label: 'nav.today', icon: Home, roles: OM, group: 'overview' },
   { to: '/requests', label: 'nav.requests', icon: ClipboardList, roles: OM, group: 'operations' },
   { to: '/bookings/new', label: 'nav.newBooking', icon: PlusCircle, roles: OM, group: 'operations' },
