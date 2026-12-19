@@ -132,7 +132,7 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="s-acres">{t('kisan.acres')}</Label>
+              <Label htmlFor="s-acres">{t('kisan.landAcres')}</Label>
               <Input id="s-acres" type="number" inputMode="decimal" min="0" step="0.5" className="h-12" value={su.acres} onChange={(e) => setSu({ ...su, acres: e.target.value })} />
             </div>
             <div className="space-y-1.5">
@@ -143,7 +143,7 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="s-pass">{t('kisan.newPassword')}</Label>
+            <Label htmlFor="s-pass">{t('kisan.choosePassword')}</Label>
             <Input id="s-pass" type="password" autoComplete="new-password" className="h-12" value={su.password} onChange={(e) => setSu({ ...su, password: e.target.value })} />
           </div>
           <Button type="submit" className="h-12 w-full text-base" disabled={busy || !signupOk}>
@@ -171,7 +171,7 @@ export function KisanLogin() {
       <div aria-hidden className="landing-veil pointer-events-none fixed inset-0 z-0" />
 
       <header className="land-enter relative z-10 mx-auto flex w-full max-w-[1240px] items-center justify-between px-5 py-5 sm:px-8">
-        <div className="rounded-2xl border border-white/80 bg-white/85 py-2 pr-4 pl-2 shadow-[0_10px_30px_-12px_rgba(29,58,36,0.35)] backdrop-blur-md">
+        <div className="logo-float">
           <Logo large subtitle={t('kisan.portal')} />
         </div>
         <LanguageMenu variant="outline" className="border-white/70 bg-white/70 backdrop-blur-md" />

@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Mukta:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Mukta:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Rozha+One&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -249,3 +249,42 @@
 .pop-bubble { transform: perspective(1000px) translate3d(-30px, 30px, -120px) rotateZ(-6deg) scale(.6); transform-origin: 0 100%; }
 .is-in .pop { opacity: 1; transform: none; filter: none; }
 @media (prefers-reduced-motion: reduce) { .pop { opacity: 1; transform: none; filter: none; transition: none; } }
+
+/* ---------- Farmer app: 3D farm behind glass cards ---------- */
+.kisan-app { background: #f4f1df; }
+.kisan-veil {
+  background:
+    linear-gradient(180deg, rgb(250 248 238 / 0.35) 0%, rgb(250 248 238 / 0.5) 35%, rgb(250 248 238 / 0.62) 100%);
+}
+.kisan-app main [data-slot="card"] {
+  background-color: rgb(255 254 250 / 0.45);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border-color: rgb(255 255 255 / 0.55);
+  box-shadow: 0 18px 40px -24px rgb(29 58 36 / 0.45), 0 2px 6px -2px rgb(29 58 36 / 0.08);
+  transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px));
+  transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s;
+  animation: card-pop 0.9s cubic-bezier(.16, 1, .3, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 90ms);
+  transform-origin: 50% 100%;
+}
+.kisan-app main [data-slot="card"]:hover {
+  --lift: -3px;
+  box-shadow: 0 28px 50px -24px rgb(29 58 36 / 0.55), 0 2px 6px -2px rgb(29 58 36 / 0.1);
+}
+@keyframes card-pop {
+  from { opacity: 0; transform: perspective(1100px) translate3d(0, 40px, -120px) rotateX(-28deg) scale(.94); filter: blur(4px); }
+  to { opacity: 1; transform: perspective(1100px); filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kisan-app main [data-slot="card"] { animation: none; transform: none; }
+}
+.pop-reset .pop { transition: none !important; }
+
+/* Brand wordmark: warm serif for "Dharti", a bold display Devanagari for "धरती" */
+.brand-word { font-family: "Fraunces", Georgia, serif; font-weight: 800; letter-spacing: -0.015em; font-variation-settings: "opsz" 72; }
+.brand-deva { font-family: "Rozha One", "Mukta", serif; font-weight: 400; letter-spacing: 0; }
+/* Logo straight on the 3D scene: a soft light halo keeps it readable */
+.logo-float .lg-word { text-shadow: 0 1px 0 rgb(255 255 255 / 0.9), 0 0 14px rgb(250 248 238 / 0.95), 0 0 28px rgb(250 248 238 / 0.8); }
+.logo-float .lg-word + div { color: #3d3326; text-shadow: 0 0 10px rgb(250 248 238 / 0.95), 0 0 20px rgb(250 248 238 / 0.8); }
+.logo-float svg { filter: drop-shadow(0 6px 14px rgb(29 58 36 / 0.35)); }

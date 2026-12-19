@@ -37,7 +37,6 @@ import { VillageMap } from '@/pages/owner/VillageMap'
 import { KisanBook } from '@/pages/kisan/KisanBook'
 import { KisanBookings } from '@/pages/kisan/KisanBookings'
 import { KisanHome } from '@/pages/kisan/KisanHome'
-import { KisanLogin } from '@/pages/kisan/KisanLogin'
 import { KisanPassword } from '@/pages/kisan/KisanPassword'
 import { KisanShell } from '@/pages/kisan/KisanShell'
 import { Payroll } from '@/pages/owner/Payroll'
@@ -115,7 +114,8 @@ export default function App() {
       <Route path="/f/:token" element={<Passbook />} />
 
       {/* Farmer app: its own login, never the staff screens */}
-      <Route path="/kisan/login" element={<KisanLogin />} />
+      {/* The farmer login lives on the home page */}
+      <Route path="/kisan/login" element={<Navigate to="/" replace />} />
       <Route element={<KisanShell />}>
         <Route path="/kisan" element={<KisanHome />} />
         <Route path="/kisan/book" element={<KisanBook />} />

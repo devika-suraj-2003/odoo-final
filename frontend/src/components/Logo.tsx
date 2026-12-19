@@ -49,10 +49,10 @@ export function Logo({ light = false, subtitle, large = false }: { light?: boole
     <div className={cn('dharti-logo flex cursor-default items-center gap-2.5', playing && 'is-playing')} onMouseEnter={play} onClick={play}>
       <LogoMark className={large ? 'size-12' : undefined} />
       <div className="leading-tight">
-        <div className={cn('lg-word font-semibold tracking-tight', large ? 'text-xl' : 'text-[15px]', light ? 'text-white' : 'text-foreground')}>
-          Dharti <span className={cn('font-deva font-medium', large ? 'text-sm' : 'text-xs', light ? 'text-mint' : 'text-truffle')}>धरती</span>
+        <div className={cn('lg-word', large ? 'text-[26px] leading-none' : 'text-[17px] leading-tight', light ? 'text-white' : 'text-foreground')}>
+          <span className="brand-word">Dharti</span> <span className={cn('brand-deva', large ? 'text-[20px]' : 'text-[14px]', light ? 'text-mint' : 'text-truffle')}>धरती</span>
         </div>
-        <div className={cn(large ? 'text-[13px]' : 'text-xs', light ? 'text-mint/60' : 'text-muted-foreground')}>{subtitle ?? 'Agri Rentals'}</div>
+        <div className={cn(large ? 'mt-1 text-[13px]' : 'text-xs', light ? 'text-mint/60' : 'text-muted-foreground')}>{subtitle ?? 'Agri Rentals'}</div>
       </div>
     </div>
   )

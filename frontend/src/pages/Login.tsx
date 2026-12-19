@@ -56,7 +56,7 @@ export function Login() {
       <div aria-hidden className="landing-veil pointer-events-none fixed inset-0 z-0" />
 
       <header className="land-enter relative z-10 mx-auto flex w-full max-w-[1240px] items-center justify-between px-5 py-5 sm:px-8" style={{ '--d': '0ms' } as React.CSSProperties}>
-        <div className="rounded-2xl border border-white/80 bg-white/85 py-2 pr-4 pl-2 shadow-[0_10px_30px_-12px_rgba(29,58,36,0.35)] backdrop-blur-md">
+        <div className="logo-float">
           <Logo large subtitle={t('app.tagline')} />
         </div>
         <LanguageMenu variant="outline" className="border-white/70 bg-white/70 backdrop-blur-md" />
@@ -123,7 +123,7 @@ export function Login() {
                   </form>
 
                   {/* Farmers have their own app and login */}
-                  <Link to="/kisan/login" className="mt-4 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-3.5 text-sm text-green-900 transition-colors hover:bg-green-100">
+                  <Link to="/" className="mt-4 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-3.5 text-sm text-green-900 transition-colors hover:bg-green-100">
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-green-700"><Sprout className="size-5" /></span>
                     <span className="flex-1"><span className="block font-semibold">{t('kisan.iAmFarmer')}</span><span className="text-xs text-green-800/80">{t('kisan.iAmFarmerSub')}</span></span>
                   </Link>

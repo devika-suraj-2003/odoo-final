@@ -33,9 +33,18 @@ export function Landing() {
       el.style.setProperty('--p', p.toFixed(3))
       if (p > 0.45) el.classList.add('is-in')
       if (p > 0.7) setStatsOn(true)
+      // Out of sight (below or above): reset instantly, so the pop-in plays again next time
+      const r = el.getBoundingClientRect()
+      if ((r.top > vh || r.bottom < 0) && el.classList.contains('is-in')) {
+        el.classList.add('pop-reset')
+        el.classList.remove('is-in')
+        void el.offsetHeight
+        el.classList.remove('pop-reset')
+        setStatsOn(false)
+      }
     }
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update) }
-    update()
+    raf = requestAnimationFrame(() => { raf = requestAnimationFrame(update) })
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll)
     return () => {
@@ -52,7 +61,7 @@ export function Landing() {
       <div aria-hidden className="landing-veil pointer-events-none fixed inset-0 z-0" />
 
       <header className="land-enter relative z-10 mx-auto flex w-full max-w-[1240px] items-center justify-between px-5 py-5 sm:px-8" style={{ '--d': '0ms' } as React.CSSProperties}>
-        <div className="rounded-2xl border border-white/80 bg-white/85 py-2 pr-4 pl-2 shadow-[0_10px_30px_-12px_rgba(29,58,36,0.35)] backdrop-blur-md">
+        <div className="logo-float">
           <Logo large subtitle={t('app.tagline')} />
         </div>
         <LanguageMenu variant="outline" className="border-white/70 bg-white/70 backdrop-blur-md" />
@@ -158,7 +167,7 @@ export function Landing() {
 function CountUp({ to, start }: { to: number; start: boolean }) {
   const [v, setV] = useState(0)
   useEffect(() => {
-    if (!start) return
+    if (!start) { setV(0); return }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setV(to); return }
     let raf = 0
     const t0 = performance.now()

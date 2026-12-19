@@ -767,7 +767,7 @@
   "kisan.due": "You owe",
   "kisan.khata": "My khata",
   "kisan.myFields": "My fields",
-  "kisan.acres": "Land (acres)",
+  "kisan.acres": "acres",
   "kisan.inGroup": "Member of {group}",
   "kisan.bookTitle": "Book a machine",
   "kisan.whichMachine": "Which machine?",
@@ -795,7 +795,7 @@
   "kisan.cancelled": "Token #{token} cancelled",
   "kisan.setPassword": "Set your password",
   "kisan.setPasswordSub": "Next time you can log in with your phone and this password, without waiting for an SMS.",
-  "kisan.newPassword": "Choose a password (6 or more characters)",
+  "kisan.newPassword": "New password",
   "kisan.confirmPassword": "Type it again",
   "kisan.passShort": "Use at least 6 characters",
   "kisan.passMismatch": "The two passwords are not the same",
@@ -852,5 +852,7 @@
   "kisan.pickVillage": "Choose your village",
   "kisan.crop": "Main crop",
   "kisan.create": "Create account",
-  "kisan.villagesFailed": "Could not load villages. Check that the server is running."
+  "kisan.villagesFailed": "Could not load villages. Check that the server is running.",
+  "kisan.landAcres": "Land (acres)",
+  "kisan.choosePassword": "Choose a password (6 or more characters)"
 }

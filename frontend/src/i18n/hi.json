@@ -767,7 +767,7 @@
   "kisan.due": "आपका बकाया",
   "kisan.khata": "मेरा खाता",
   "kisan.myFields": "मेरे खेत",
-  "kisan.acres": "ज़मीन (एकड़)",
+  "kisan.acres": "एकड़",
   "kisan.inGroup": "{group} के सदस्य",
   "kisan.bookTitle": "मशीन बुक करें",
   "kisan.whichMachine": "कौन सी मशीन?",
@@ -795,7 +795,7 @@
   "kisan.cancelled": "टोकन #{token} रद्द हुआ",
   "kisan.setPassword": "अपना पासवर्ड बनाएं",
   "kisan.setPasswordSub": "अगली बार SMS का इंतज़ार किए बिना फ़ोन और इस पासवर्ड से लॉगिन करें।",
-  "kisan.newPassword": "पासवर्ड चुनें (कम से कम 6 अक्षर)",
+  "kisan.newPassword": "नया पासवर्ड",
   "kisan.confirmPassword": "दोबारा लिखें",
   "kisan.passShort": "कम से कम 6 अक्षर रखें",
   "kisan.passMismatch": "दोनों पासवर्ड एक जैसे नहीं हैं",
@@ -852,5 +852,7 @@
   "kisan.pickVillage": "अपना गाँव चुनें",
   "kisan.crop": "मुख्य फ़सल",
   "kisan.create": "खाता बनाएँ",
-  "kisan.villagesFailed": "गाँव लोड नहीं हुए। सर्वर चालू है या नहीं, देखें।"
+  "kisan.villagesFailed": "गाँव लोड नहीं हुए। सर्वर चालू है या नहीं, देखें।",
+  "kisan.landAcres": "ज़मीन (एकड़)",
+  "kisan.choosePassword": "पासवर्ड चुनें (कम से कम 6 अक्षर)"
 }
