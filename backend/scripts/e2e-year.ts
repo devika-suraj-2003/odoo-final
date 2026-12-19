@@ -31,6 +31,7 @@ const env: NodeJS.ProcessEnv = {
   DATABASE_URL: urlFor(DB_NAME),
   PORT: String(PORT),
   JWT_SECRET: randomUUID(),
+  FAST2SMS_API_KEY: "", // never send a real SMS
 };
 
 /** For what the API cannot show or do: the AuditLog, and making a rental three days old. */

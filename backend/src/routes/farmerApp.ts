@@ -10,13 +10,12 @@ import * as farmerApp from "../services/farmerAppService";
 export const farmerAppRouter = Router();
 
 const password = z.string().min(6, "At least 6 characters").max(72);
-const code = z.string().regex(/^\d{4}$/, "4 digits");
 
 farmerAppRouter.post("/farmer/otp", validate({ body: z.object({ phone }) }), async (req, res) => {
   res.json(await farmerApp.requestOtp(req.body.phone));
 });
 
-farmerAppRouter.post("/farmer/login/otp", validate({ body: z.object({ phone, code }) }), async (req, res) => {
+farmerAppRouter.post("/farmer/login/otp", validate({ body: z.object({ phone, code: z.string().regex(/^\d{4}$/, "4 digits") }) }), async (req, res) => {
   res.json(await farmerApp.loginWithOtp(req.body.phone, req.body.code));
 });
 
@@ -33,7 +32,6 @@ const signUp = z
   .object({
     name,
     phone,
-    code,
     villageId: id,
     password,
     acres: z.number().positive().max(500),
@@ -66,14 +64,6 @@ farmerAppRouter.get("/farmer/quote", requireFarmer, validate({ query: quoteQuery
 
 farmerAppRouter.get("/farmer/bookings", requireFarmer, async (req, res) => {
   res.json(await farmerApp.myBookings(req.farmer!.farmerId));
-});
-
-farmerAppRouter.get("/farmer/khata", requireFarmer, async (req, res) => {
-  res.json(await farmerApp.myKhata(req.farmer!.farmerId));
-});
-
-farmerAppRouter.get("/farmer/bill", requireFarmer, async (req, res) => {
-  res.json(await farmerApp.myBill(req.farmer!.farmerId));
 });
 
 const bookBody = z.object({ machineType: z.enum(MachineType), fieldId: id, start: time.nullish() });

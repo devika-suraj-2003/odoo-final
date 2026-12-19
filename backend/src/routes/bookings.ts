@@ -8,7 +8,6 @@ import { requireAuth, requireStaff } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import * as bookingService from "../services/bookingService";
 import * as leaveService from "../services/leaveService";
-import { reorderJobs } from "../services/rescheduleService";
 import { freeNow, schedule } from "../services/scheduleService";
 
 export const bookingsRouter = Router();
@@ -122,14 +121,6 @@ bookingsRouter.get("/schedule", requireStaff, validate({ query: scheduleQuery })
 const freeQuery = z.object({ at: time.optional() });
 bookingsRouter.get("/schedule/free", requireStaff, validate({ query: freeQuery }), async (req, res) => {
   res.json(await freeNow((req.query as z.infer<typeof freeQuery>).at));
-});
-
-const reorderBody = z.object({
-  orderedIds: z.array(id).min(1).max(50).refine((ids) => new Set(ids).size === ids.length, "The same booking is in the list twice"),
-});
-bookingsRouter.post("/schedule/reorder", requireStaff, validate({ body: reorderBody }), async (req, res) => {
-  await reorderJobs(req.body.orderedIds);
-  res.status(204).end();
 });
 
 // ---------- Operator leave ----------

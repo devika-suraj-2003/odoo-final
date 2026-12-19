@@ -7,7 +7,6 @@ import { app } from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { DAY, HOUR, istWeek } from "../src/lib/time";
 import { signToken } from "../src/middleware/auth";
-import { signFarmerToken } from "../src/middleware/farmerAuth";
 import { ledgerService } from "../src/services/ledgerService";
 import * as routes from "./routers";
 
@@ -126,10 +125,7 @@ it("every route needs a login, except the public ones, and no path is mounted tw
     const res = await request(app)[method](`/api${path.replace(/:\w+/g, "x")}`);
     if (res.status !== 401) open.push(entry);
   }
-  expect(open.sort()).toEqual([
-    "get /farmer/villages", "get /public/bill/:token", "get /public/passbook/:token", "get /queue", "post /auth/login",
-    "post /farmer/login", "post /farmer/login/otp", "post /farmer/otp", "post /farmer/register",
-  ]);
+  expect(open.sort()).toEqual(["get /public/bill/:token", "get /public/passbook/:token", "get /queue", "post /auth/login"]);
 });
 
 it("keeps money pages to the right roles", async () => {
@@ -589,15 +585,7 @@ it("every answer has exactly the fields of its example in API.md", async () => {
     expect(res.status, url).toBe(200);
     return res.body;
   };
-  const asFarmer = async (url: string) => {
-    const res = await request(app).get(`/api/farmer${url}`).set("Authorization", `Bearer ${signFarmerToken({ farmerId: ids.farmer, name: tag })}`);
-    expect(res.status, url).toBe(200);
-    return res.body;
-  };
   const checks: Record<string, [want: unknown, got: unknown]> = {
-    farmerMe: [example("#### GET /api/farmer/me"), await asFarmer("/me")],
-    farmerQuote: [example("#### GET /api/farmer/quote"), await asFarmer(`/quote?machineType=HARVESTER&fieldId=${ids.field}`)],
-    farmerBookings: [[{ ...full.booking, tokenPosition: null }], await asFarmer("/bookings")],
     khata: [
       [{ ...full.farmer, oldestUnpaidDays: 0, oldestDueDate: "", lastReminderAt: null }],
       (await body("/khata")).filter(farmerId),

@@ -47,6 +47,3 @@ export const ACRES_WARNING = 0.2;
 
 /** Soybean is sown after this much rain since 1 June. */
 export const RAIN_THRESHOLD_MM = 100;
-
-/** SMS code of the farmer app: how long it works, wrong tries allowed, and the wait before asking for another. */
-export const FARMER_CODE = { minutes: 10, tries: 3, resendSeconds: 30 };

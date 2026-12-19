@@ -303,3 +303,83 @@
   /* Keep the desktop layout and scale it to the A4 width, so charts print as they look on screen */
   .owner-report { zoom: 0.6; }
 }
+
+/* ---------- Shashi, the AI guide ---------- */
+.shashi-face .shashi-blink { transform-box: fill-box; transform-origin: center; animation: shashi-blink 4.8s infinite; }
+@keyframes shashi-blink { 0%, 93%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.08); } }
+.shashi-face .shashi-brows path,
+.shashi-face > .shashi-head > path { transition: d 0.35s ease; }
+.shashi-face .shashi-head { transform-box: fill-box; transform-origin: 50% 90%; transition: transform 0.4s ease; }
+.shashi-face .shashi-talk { transform-box: fill-box; transform-origin: 50% 15%; animation: shashi-talk 0.24s ease-in-out infinite alternate; }
+@keyframes shashi-talk { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+.shashi-face .shashi-mooch { transform-box: fill-box; transform-origin: 50% 30%; }
+.shashi-face:has(.shashi-talk) .shashi-mooch { animation: shashi-mooch 0.24s ease-in-out infinite alternate; }
+@keyframes shashi-mooch { to { transform: translateY(-0.8px) scaleX(1.02); } }
+.shashi-laughing .shashi-head { animation: shashi-laugh 0.32s ease-in-out infinite alternate; }
+@keyframes shashi-laugh { from { transform: rotate(-2.5deg) translateY(0); } to { transform: rotate(2.5deg) translateY(-1.5px); } }
+.shashi-crying .shashi-head { animation: shashi-sob 0.9s ease-in-out infinite; }
+@keyframes shashi-sob { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(1.5px); } 60% { transform: translateY(-0.5px); } }
+.shashi-surprised .shashi-head { animation: shashi-jump 0.45s ease-out; }
+@keyframes shashi-jump { 40% { transform: translateY(-4px) scale(1.03); } }
+.shashi-thinking .shashi-head { transform: rotate(-5deg); }
+.shashi-sad .shashi-head { transform: rotate(3deg) translateY(1.5px); }
+.shashi-worried .shashi-head { animation: shashi-fret 1.6s ease-in-out infinite; }
+@keyframes shashi-fret { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+.shashi-face .shashi-tear { animation: shashi-tear 1.3s ease-in infinite; }
+.shashi-face .shashi-tear-2 { animation-delay: 0.65s; }
+@keyframes shashi-tear { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(18px); opacity: 0; } }
+.shashi-face .shashi-sweat { animation: shashi-sweat 2s ease-in-out infinite; }
+@keyframes shashi-sweat { 0%, 100% { transform: translateY(0); opacity: 0.9; } 50% { transform: translateY(4px); opacity: 0.5; } }
+.shashi-face .shashi-dot { animation: shashi-dot 1.5s ease-in-out infinite; }
+.shashi-face .shashi-dot-2 { animation-delay: 0.2s; }
+.shashi-face .shashi-dot-3 { animation-delay: 0.4s; }
+@keyframes shashi-dot { 0%, 100% { opacity: 0.35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+.shashi-face .shashi-pop { transform-box: fill-box; transform-origin: center; animation: shashi-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.5) both; }
+@keyframes shashi-pop { from { transform: scale(0.3); opacity: 0; } }
+
+/* the floating button: a gentle bob with a nod now and then */
+.shashi-fab { animation: shashi-bob 4s ease-in-out infinite; }
+.shashi-fab::after { content: ''; position: absolute; inset: -3px; border-radius: 9999px; box-shadow: 0 0 0 0 rgb(31 107 61 / 0.45); animation: shashi-ring 4s ease-out infinite; pointer-events: none; }
+@keyframes shashi-bob {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  20% { transform: translateY(-5px) rotate(-4deg); }
+  40% { transform: translateY(0) rotate(0); }
+  55% { transform: translateY(-3px) rotate(4deg); }
+  70% { transform: translateY(0) rotate(0); }
+  78% { transform: translateY(2px) rotate(0); }
+  84% { transform: translateY(-2px) rotate(0); }
+}
+@keyframes shashi-ring { 0%, 60% { box-shadow: 0 0 0 0 rgb(31 107 61 / 0.45); } 100% { box-shadow: 0 0 0 14px rgb(31 107 61 / 0); } }
+.shashi-fab:hover { animation-play-state: paused; }
+.shashi-peek { animation: shashi-bubble 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; transform-origin: bottom right; }
+
+/* the chat panel and Shashi's entrance */
+.shashi-panel { animation: shashi-panel-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; transform-origin: bottom right; }
+@keyframes shashi-panel-in { from { opacity: 0; transform: scale(0.25) translateY(40px); } to { opacity: 1; transform: none; } }
+.shashi-intro { background: radial-gradient(120% 70% at 50% 0%, #fff4d6 0%, #fffdf7 60%); }
+.shashi-intro-face { animation: shashi-intro 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.4) 0.1s both; }
+@keyframes shashi-intro {
+  0% { transform: translateY(60px) scale(0.2) rotate(-25deg); opacity: 0; }
+  55% { transform: translateY(-8px) scale(1.08) rotate(6deg); opacity: 1; }
+  75% { transform: scale(0.97) rotate(-3deg); }
+  100% { transform: none; }
+}
+.shashi-bubble-in { animation: shashi-bubble 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.45s both; transform-origin: top center; }
+@keyframes shashi-bubble { from { opacity: 0; transform: scale(0.6) translateY(8px); } }
+.shashi-msg-in { animation: shashi-msg 0.3s ease-out both; }
+@keyframes shashi-msg { from { opacity: 0; transform: translateY(8px); } }
+.shashi-caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -2px; background: #b4560f; animation: shashi-caret 0.8s steps(1) infinite; }
+@keyframes shashi-caret { 50% { opacity: 0; } }
+.shashi-typing { display: flex; gap: 4px; }
+.shashi-typing span { width: 7px; height: 7px; border-radius: 9999px; background: #c9a56b; animation: shashi-dot 1s ease-in-out infinite; }
+.shashi-typing span:nth-child(2) { animation-delay: 0.15s; }
+.shashi-typing span:nth-child(3) { animation-delay: 0.3s; }
+.shashi-listening { animation: shashi-listen 1.1s ease-out infinite; }
+@keyframes shashi-listen { 0% { box-shadow: 0 0 0 0 rgb(239 68 68 / 0.55); } 100% { box-shadow: 0 0 0 12px rgb(239 68 68 / 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .shashi-fab, .shashi-fab::after, .shashi-panel, .shashi-intro-face, .shashi-bubble-in, .shashi-peek, .shashi-msg-in,
+  .shashi-face *, .shashi-listening { animation: none !important; transition: none !important; }
+}
+.shashi-ear-on { animation: shashi-ear 2s ease-out infinite; }
+@keyframes shashi-ear { 0% { box-shadow: 0 0 0 0 rgb(31 107 61 / 0.6); } 70%, 100% { box-shadow: 0 0 0 6px rgb(31 107 61 / 0); } }

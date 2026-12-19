@@ -19,14 +19,6 @@ export interface FarmerSession {
   hasPassword: boolean
 }
 
-/** No real SMS is sent: the code and its Hindi message come back to show on screen. */
-export interface FarmerCode {
-  sent: boolean
-  minutes: number
-  demoCode?: string
-  textHi?: string
-}
-
 export interface FarmerField {
   id: string
   name: string
@@ -69,11 +61,11 @@ type ApiBooking = Parameters<typeof fromApiBooking>[0]
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 
 export const farmerApi = {
-  requestOtp: (phone: string) => data<FarmerCode>(http.post('/farmer/otp', { phone })),
+  requestOtp: (phone: string) => data<{ sent: boolean; demoCode?: string; minutes: number }>(http.post('/farmer/otp', { phone })),
   loginWithOtp: (phone: string, code: string) => data<FarmerSession>(http.post('/farmer/login/otp', { phone, code })),
   loginWithPassword: (phone: string, password: string) => data<FarmerSession>(http.post('/farmer/login', { phone, password })),
   villages: () => data<{ id: string; name: string }[]>(http.get('/farmer/villages')),
-  register: (input: { name: string; phone: string; code: string; villageId: string; password: string; acres: number; crop: FarmerField['crop']; cropName?: string }) =>
+  register: (input: { name: string; phone: string; villageId: string; password: string; acres: number; crop: FarmerField['crop']; cropName?: string }) =>
     data<FarmerSession>(http.post('/farmer/register', input)),
   setPassword: (password: string) => data<{ ok: true }>(http.post('/farmer/password', { password })),
   me: () => data<FarmerMe>(http.get('/farmer/me')),

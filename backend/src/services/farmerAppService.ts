@@ -1,72 +1,30 @@
 // The farmer's own app: log in, see prices and the next free slot, book, and follow bookings.
 // Every function takes the farmer id from the login token, so a farmer only ever sees their own data.
 import { randomInt } from "node:crypto";
-import type { Crop, MachineType } from "@prisma/client";
+import type { MachineType } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { FARMER_CODE, WORKING_HOURS } from "../lib/config";
-import { HttpError, orConflict } from "../lib/errors";
-import { prisma, type Db } from "../lib/prisma";
-import { HOUR, istDate, MINUTE } from "../lib/time";
+import { WORKING_HOURS } from "../lib/config";
+import { HttpError } from "../lib/errors";
+import { prisma } from "../lib/prisma";
+import { sendOtpSms, smsConfigured } from "../lib/sms";
+import { HOUR, istDate } from "../lib/time";
 import { signFarmerToken } from "../middleware/farmerAuth";
 import { createBooking, nextFree } from "./bookingService";
 import { bookingInclude, toBooking } from "./bookingView";
-import { getPassbook, getPublicBill } from "./khataService";
 import * as ledgerService from "./ledgerService";
-import { messageService } from "./messageService";
-import { cropSeason, getRate, seasonFor } from "./pricingService";
-import { queuePositions } from "./queueService";
+import { cropSeason, getRate } from "./pricingService";
 import { enoughRain } from "./rainService";
-
-// ---------- SMS codes ----------
-
-/**
- * Saves a new code for the phone and sends it as a Hindi message. The phone may be new: it is also used to sign up.
- * No real SMS goes out, so outside production the code comes back and the app shows it on screen.
- */
-export async function requestOtp(phone: string) {
-  const last = await prisma.farmerCode.findUnique({ where: { phone } });
-  if (last && Date.now() - last.sentAt.getTime() < FARMER_CODE.resendSeconds * 1000) {
-    throw new HttpError(429, `Wait ${FARMER_CODE.resendSeconds} seconds before asking for a new code`);
-  }
-  const code = String(randomInt(1000, 10_000));
-  const saved = {
-    codeHash: await bcrypt.hash(code, 8), tries: 0, sentAt: new Date(), expiresAt: new Date(Date.now() + FARMER_CODE.minutes * MINUTE),
-  };
-  const { textHi } = await prisma.$transaction(async (tx) => {
-    await tx.farmerCode.upsert({ where: { phone }, create: { phone, ...saved }, update: saved });
-    return messageService.create({ phone }, "FARMER_CODE", { otp: code }, tx);
-  });
-  const demo = process.env.NODE_ENV === "production" ? {} : { demoCode: code, textHi };
-  return { sent: false, minutes: FARMER_CODE.minutes, ...demo };
-}
-
-const expired = (status: 400 | 401) => new HttpError(status, "The code has expired. Ask for a new one.", { code: "expired" });
-
-/** Checks the code and returns its hash for useCode(). `status` is what a wrong or old code answers with. */
-async function checkCode(phone: string, code: string, status: 400 | 401) {
-  const entry = await prisma.farmerCode.findUnique({ where: { phone } });
-  if (!entry || entry.expiresAt < new Date()) throw expired(status);
-  // The try is counted before the code is compared, so many guesses at once cannot get past the limit.
-  const { count } = await prisma.farmerCode.updateMany({
-    where: { phone, codeHash: entry.codeHash, tries: { lt: FARMER_CODE.tries } }, data: { tries: { increment: 1 } },
-  });
-  if (!count) throw new HttpError(429, "Too many wrong codes. Ask for a new one.", { code: "too many tries" });
-  if (!(await bcrypt.compare(code, entry.codeHash))) throw new HttpError(status, "Wrong code", { code: "wrong" });
-  return entry.codeHash;
-}
-
-/** A code works once. */
-async function useCode(tx: Db, phone: string, codeHash: string, status: 400 | 401) {
-  const { count } = await tx.farmerCode.deleteMany({ where: { phone, codeHash } });
-  if (!count) throw expired(status);
-}
 
 // ---------- Login ----------
 
-// Compared when there is no password, so every failure takes equally long.
+const OTP_MINUTES = 5;
+const OTP_TRIES = 5;
+const RESEND_SECONDS = 30;
+const otps = new Map<string, { hash: string; expires: number; tries: number; sentAt: number }>();
 const NO_FARMER_HASH = bcrypt.hashSync("no such farmer", 10);
 
 const loginFarmer = { id: true, name: true, phone: true, login: { select: { passwordHash: true } } } as const;
+const notRegistered = () => new HttpError(404, "This number is not registered. Ask the Dharti office to add you.", { phone: "not registered" });
 
 function session(farmer: { id: string; name: string; phone: string; login: { passwordHash: string } | null }) {
   return {
@@ -76,24 +34,48 @@ function session(farmer: { id: string; name: string; phone: string; login: { pas
   };
 }
 
+export async function requestOtp(phone: string) {
+  const farmer = await prisma.farmer.findUnique({ where: { phone }, select: { id: true } });
+  if (!farmer) throw notRegistered();
+  const last = otps.get(phone);
+  if (last && Date.now() - last.sentAt < RESEND_SECONDS * 1000) {
+    throw new HttpError(429, `Wait ${RESEND_SECONDS} seconds before asking for a new code`);
+  }
+  const code = String(randomInt(1000, 10000));
+  otps.set(phone, { hash: await bcrypt.hash(code, 8), expires: Date.now() + OTP_MINUTES * 60_000, tries: 0, sentAt: Date.now() });
+
+  const sms = await sendOtpSms(phone, code);
+  if (!sms.sent && smsConfigured()) console.warn(`OTP SMS to ${phone} failed: ${sms.reason}`);
+  // Demo mode: with no SMS key the code comes back so it can be shown on screen.
+  return { sent: sms.sent, demoCode: sms.sent ? undefined : code, minutes: OTP_MINUTES };
+}
+
 export async function loginWithOtp(phone: string, code: string) {
-  const codeHash = await checkCode(phone, code, 401);
+  const entry = otps.get(phone);
+  if (!entry || entry.expires < Date.now()) throw new HttpError(401, "The code has expired. Ask for a new one.", { code: "expired" });
+  entry.tries += 1;
+  if (entry.tries > OTP_TRIES) {
+    otps.delete(phone);
+    throw new HttpError(429, "Too many wrong codes. Ask for a new one.", { code: "too many tries" });
+  }
+  if (!(await bcrypt.compare(code, entry.hash))) throw new HttpError(401, "Wrong code", { code: "wrong" });
+  otps.delete(phone);
+
   const farmer = await prisma.farmer.findUnique({ where: { phone }, select: loginFarmer });
-  // They have the phone in hand, so telling them it is not registered gives nothing away.
-  if (!farmer) throw new HttpError(404, "This number is not registered yet. Create an account first.", { phone: "not registered" });
-  await useCode(prisma, phone, codeHash, 401);
+  if (!farmer) throw notRegistered();
   return session(farmer);
 }
 
-/** The same 401 for an unknown phone, a farmer without a password and a wrong password. */
 export async function loginWithPassword(phone: string, password: string) {
   const farmer = await prisma.farmer.findUnique({ where: { phone }, select: loginFarmer });
   const ok = await bcrypt.compare(password, farmer?.login?.passwordHash ?? NO_FARMER_HASH);
-  if (!farmer?.login || !ok) throw new HttpError(401, "Wrong phone or password");
+  if (!farmer) throw notRegistered();
+  if (!farmer.login) throw new HttpError(401, "No password yet. Log in with an OTP and set one.", { password: "not set" });
+  if (!ok) throw new HttpError(401, "Wrong phone or password", { password: "wrong" });
   return session(farmer);
 }
 
-// ---------- Sign-up: farmers only. Staff accounts are never created from a public form ----------
+// ---------- Sign-up: farmers only. Staff accounts are fixed and are never created from a public form ----------
 
 /** Villages a new farmer can pick, one per name */
 export async function villages() {
@@ -102,51 +84,25 @@ export async function villages() {
   return rows.filter((v) => (seen.has(v.name) ? false : (seen.add(v.name), true)));
 }
 
-export interface FarmerSignUp {
-  name: string;
-  phone: string;
-  /** From POST /farmer/otp. */
-  code: string;
-  villageId: string;
-  password: string;
-  acres: number;
-  crop: Crop;
-  cropName?: string;
-}
+export type FarmerSignUp = { name: string; phone: string; villageId: string; password: string; acres: number; crop: "SOYBEAN" | "WHEAT" | "OTHER"; cropName?: string };
 
-/**
- * A new farmer, or a password for one the office added before. That farmer keeps the name, village, fields
- * and history the office has.
- */
-export async function register({ name, phone, code, villageId, password, acres, crop, cropName }: FarmerSignUp) {
+export async function register({ name, phone, villageId, password, acres, crop, cropName }: FarmerSignUp) {
+  const existing = await prisma.farmer.findUnique({ where: { phone }, select: { id: true } });
+  if (existing) throw new HttpError(409, "This number is already registered. Log in, or use an SMS code if you forgot the password.", { phone: "duplicate" });
   const village = await prisma.village.findUnique({ where: { id: villageId }, select: { id: true, districtId: true } });
   if (!village) throw new HttpError(400, "Pick your village from the list", { villageId: "unknown" });
-  const codeHash = await checkCode(phone, code, 400);
   const passwordHash = await bcrypt.hash(password, 10);
-
-  const taken = new HttpError(409, "This number already has an account. Log in, or use an SMS code if you forgot the password.", { phone: "duplicate" });
-  const field = {
-    name: "My field", villageId: village.id, districtId: village.districtId, acres, enteredValue: acres, enteredUnit: "ACRE", crop,
-    cropName: crop === "OTHER" ? cropName : null,
-  } as const;
-  const farmer = await orConflict(
-    prisma.$transaction(async (tx) => {
-      const known = await tx.farmer.findUnique({
-        where: { phone }, select: { id: true, login: { select: { farmerId: true } }, _count: { select: { fields: true } } },
-      });
-      if (known?.login) throw taken;
-      await useCode(tx, phone, codeHash, 400);
-      // A first field, so the farmer can book straight away.
-      const account = {
-        login: { create: { passwordHash } },
-        ...(!known?._count.fields && { fields: { create: field } }),
-      };
-      return known
-        ? tx.farmer.update({ where: { id: known.id }, data: account, select: loginFarmer })
-        : tx.farmer.create({ data: { name, phone, villageId: village.id, ...account }, select: loginFarmer });
-    }),
-    taken,
-  );
+  const farmer = await prisma.farmer.create({
+    data: {
+      name,
+      phone,
+      villageId: village.id,
+      login: { create: { passwordHash } },
+      // A first field, so the farmer can book straight away
+      fields: { create: { name: "My field", villageId: village.id, districtId: village.districtId, acres, enteredValue: acres, enteredUnit: "ACRE", crop, cropName: crop === "OTHER" ? cropName : null } },
+    },
+    select: loginFarmer,
+  });
   return session(farmer);
 }
 
@@ -203,26 +159,22 @@ function fromDay(date?: string) {
 export async function quote(farmerId: string, machineType: MachineType, fieldId: string, date?: string) {
   const field = await ownField(farmerId, fieldId);
   const acres = Number(field.acres);
-  const from = fromDay(date);
-  const waitsForRain = machineType === "SEED_DRILL" && field.crop === "SOYBEAN" && !(await enoughRain(field.districtId));
-  // The bill uses the rate of the day the machine comes, so the quote must too.
-  const rateOn = (at: Date) => getRate(machineType, waitsForRain ? cropSeason(field.crop) : seasonFor(at), field.farmer.groupId);
-  let price = await rateOn(from);
-  const estQty = price.unit === "ACRE" ? acres : hoursFor(acres);
+  const season = cropSeason(field.crop);
+  const { rate, unit, source } = await getRate(machineType, season, field.farmer.groupId);
+  const estQty = unit === "ACRE" ? acres : hoursFor(acres);
+  const groupRate = source === "GROUP";
 
+  const waitsForRain = machineType === "SEED_DRILL" && field.crop === "SOYBEAN" && !(await enoughRain(field.districtId));
   let slot = null;
   let noSlot: string | null = null;
   if (!waitsForRain) {
     try {
-      slot = await nextFree({ machineType, from, villageId: field.villageId, estQty });
-      price = await rateOn(slot.start);
+      slot = await nextFree({ machineType, from: fromDay(date), villageId: field.villageId, estQty });
     } catch (err) {
       if (!(err instanceof HttpError) || err.status !== 404) throw err;
       noSlot = err.message;
     }
   }
-  const { rate, unit, source } = price;
-  const groupRate = source === "GROUP";
   return { machineType, fieldId, unit, rate, estQty, total: Math.round(rate * estQty), groupRate, waitsForRain, slot, noSlot };
 }
 
@@ -243,7 +195,7 @@ export async function book(farmerId: string, { machineType, fieldId, start }: Fa
   });
   if (open) throw new HttpError(409, `You already have token #${open.token} for this field and machine`, { fieldId: "already booked" });
   const farmer = await prisma.farmer.findUniqueOrThrow({ where: { id: farmerId }, select: { phone: true } });
-  const { unit } = await getRate(machineType, start ? seasonFor(start) : cropSeason(field.crop), field.farmer.groupId);
+  const { unit } = await getRate(machineType, cropSeason(field.crop), field.farmer.groupId);
   // Bookings are recorded against a staff account; the Request shows it came from the farmer app.
   const office = (await prisma.user.findFirst({ where: { role: "MANAGER" }, select: { id: true } }))
     ?? (await prisma.user.findFirst({ where: { role: "OWNER" }, select: { id: true } }));
@@ -275,15 +227,8 @@ export async function myBookings(farmerId: string) {
     orderBy: [{ createdAt: "desc" }],
     take: 50,
   });
-  const positions = await queuePositions([...new Set(rows.map((b) => b.machineType))]);
-  return rows.map((row) => ({ ...toBooking(row), tokenPosition: positions.get(row.id) ?? null }));
+  return rows.map(toBooking);
 }
-
-/** Jobs, payments, balance and certificate: the same as the farmer's passbook link. */
-export const myKhata = async (farmerId: string) => getPassbook((await ownFarmer(farmerId)).passbookToken);
-
-/** The same as the farmer's bill link. */
-export const myBill = async (farmerId: string) => getPublicBill((await ownFarmer(farmerId)).billToken);
 
 export async function cancel(farmerId: string, bookingId: string) {
   const booking = await prisma.booking.findFirst({ where: { id: bookingId, farmerId } });

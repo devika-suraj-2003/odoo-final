@@ -157,11 +157,6 @@ export interface BookingMessage {
   text: string
 }
 
-export interface QueueEntry { token: number; machineType: Booking['machineType']; villageName?: string; start?: string | null }
-export interface QueueBoard { working: QueueEntry[]; next: QueueEntry[]; waiting: number }
-type ApiQueueEntry = Omit<QueueEntry, 'machineType'> & { reason?: 'RAIN' | 'SLOT' }
-interface ApiQueue { queues: { machineType: Booking['machineType']; nowServing: ApiQueueEntry[]; next: ApiQueueEntry[]; waiting: ApiQueueEntry[] }[] }
-
 const ACTIVE = ['CONFIRMED', 'IN_PROGRESS', 'REQUESTED']
 const addMin = (iso: string, min: number) => new Date(new Date(iso).getTime() + min * 60_000).toISOString()
 
@@ -361,7 +356,7 @@ export const api = {
 
   farmers: {
     list: (params: { search?: string; villageId?: Id } = {}): Promise<Paged<Farmer>> => {
-      if (live('farmers')) return get('/farmers', { limit: 5000, ...params })
+      if (live('farmers')) return get('/farmers', params)
       const items = search(mock.farmers, params.search)
         .filter((f) => !params.villageId || f.villageId === params.villageId)
         .map((f) => ({ ...f, balance: khataRow(f).balance, villageName: mock.villages.find((v) => v.id === f.villageId)?.name }))
@@ -591,8 +586,11 @@ export const api = {
     },
     breakdown: async (input: { machineId: Id; partId: Id | null; note: string; photo: string | null }): Promise<{ part?: Part; inStock: boolean; mechanicName: string; affectedTokens: number[] }> => {
       if (live('jobs') || live('fleet')) {
-        const r = await post<{ part: A.ApiPart | null; inStock: boolean; mechanicName: string | null; affectedTokens: number[] }>('/op/breakdown', { machineId: input.machineId, description: input.note || 'Reported from field', partId: input.partId || undefined, photoUrl: input.photo || undefined })
-        return { part: r.part ? A.fromApiPart(r.part) : undefined, inStock: r.inStock, mechanicName: r.mechanicName ?? 'Mechanic', affectedTokens: r.affectedTokens }
+        // POST /op/breakdown is not built yet; /breakdowns saves it and marks the machine BROKEN.
+        const parts = await api.parts.list()
+        await post('/breakdowns', { machineId: input.machineId, description: input.note || 'Reported from field', partId: input.partId || undefined, photoUrl: input.photo || undefined })
+        const part = parts.find((p) => p.id === input.partId)
+        return { part, inStock: !!part && part.qty > 0, mechanicName: 'Mechanic', affectedTokens: [] }
       }
       const part = mock.parts.find((p) => p.id === input.partId)
       const affected = mock.bookings.filter((b) => (b.machineId === input.machineId || b.tractorId === input.machineId) && b.status === 'CONFIRMED').map((b) => b.token)
@@ -732,24 +730,6 @@ export const api = {
       return wait(joinBreakdown(b))
     },
     diesel: (): Promise<DieselFillRow[]> => (live('fleet') ? get<A.ApiDiesel[]>('/diesel').then((r) => r.map(A.fromApiDiesel)) : wait(mock.dieselFills.map((f) => ({ ...f, machineName: mock.machines.find((m) => m.id === f.machineId)?.name })).sort((a, b) => b.at.localeCompare(a.at)))),
-  },
-
-  /** Public token board: tokens and villages only, no login. */
-  queue: {
-    board: (): Promise<QueueBoard> => {
-      if (live('bookings'))
-        return get<ApiQueue>('/queue').then(({ queues }) => ({
-          working: queues.flatMap((q) => q.nowServing.map((x) => ({ ...x, machineType: q.machineType }))),
-          next: queues.flatMap((q) => q.next.map((x) => ({ ...x, machineType: q.machineType }))).filter((x) => new Date(x.start!).toDateString() === new Date().toDateString()).sort((a, b) => a.start!.localeCompare(b.start!)),
-          waiting: queues.flatMap((q) => q.waiting).filter((x) => x.reason === 'RAIN').length,
-        }))
-      const today = mock.bookings.filter((b) => b.start && new Date(b.start).toDateString() === new Date().toDateString()).sort((a, b) => a.start!.localeCompare(b.start!))
-      return wait({
-        working: today.filter((b) => b.status === 'IN_PROGRESS'),
-        next: today.filter((b) => b.status === 'CONFIRMED'),
-        waiting: mock.bookings.filter((b) => b.status === 'WAITING_RAIN').length,
-      })
-    },
   },
 
   rain: { totals: (): Promise<RainTotal[]> => (!live('bookings') ? wait(mock.rain) : get('/rain')) },

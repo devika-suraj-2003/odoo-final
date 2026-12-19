@@ -20,18 +20,17 @@ Password for all four: `demo123`
 ## Conventions
 
 - Base URL `http://localhost:4000`. Every route is under `/api`. JSON in, JSON out.
-- **Auth:** `Authorization: Bearer <token>`. "Staff" below means OWNER or MANAGER. "Any role" means any logged-in staff user. "Farmer" means a farmer's own token, from the [farmer app](#farmer-app). "Public" needs no token.
+- **Auth:** `Authorization: Bearer <token>`. "Staff" below means OWNER or MANAGER. "Any role" means any logged-in user. "Public" needs no token.
 - **Errors:** always `{ "error": "message", "details": {} }`.
 
   | Code | Meaning |
   |---|---|
   | 400 | Invalid input. `details` has one message per field: `{ "phone": "Must be 10 digits starting 6-9" }` |
   | 401 | No token, or it has expired |
-  | 403 | Your role is not allowed. Also every staff route for a farmer's token |
+  | 403 | Your role is not allowed |
   | 404 | Not found |
   | 409 | Conflict: clash, duplicate, or not allowed in the current state |
   | 423 | Only POST /op/jobs/:id/confirm: too many wrong codes |
-  | 429 | Only the [farmer app](#farmer-app) codes: too many wrong codes, or a new one asked too soon |
 
   Any endpoint with input can return 400. Any endpoint that isn't public can return 401 and 403. The **Errors** line lists only what is specific to that endpoint.
 - **Booking clash:** `409` with `details.clash`, see [Clash](#clash).
@@ -101,7 +100,7 @@ AFTER_MANDI is a promise, not money: it adds no row, and sets `method` and `dueD
 
 ### Message events
 
-Templates are in `backend/src/messages/templates.ts`. These are the only placeholders each event receives. `{farmerName}` is filled in automatically, except in MISSED_CALL_ACK and FARMER_CODE, where the number may be unknown.
+Templates are in `backend/src/messages/templates.ts`. These are the only placeholders each event receives. `{farmerName}` is filled in automatically, except in MISSED_CALL_ACK, where the caller may be unknown.
 
 | Event | Placeholders besides {farmerName} |
 |---|---|
@@ -121,7 +120,6 @@ Templates are in `backend/src/messages/templates.ts`. These are the only placeho
 | TOOL_OVERDUE | {tool} {days} |
 | DEPOSIT_REFUND | {tool} {amount} |
 | STUBBLE_WARNING | none |
-| FARMER_CODE | {otp} |
 
 ### Server helpers
 
@@ -176,12 +174,10 @@ Responses below refer to these by name.
 
 ### Field
 
-`cropName` is the farmer's own crop name when `crop` is OTHER, otherwise `null`.
-
 ```json
 {
   "id": "fld_shivram_1", "farmerId": "far_shivram", "name": "Nadi wala khet", "villageId": "vil_sanwer", "districtId": "dis_indore",
-  "acres": 3, "enteredValue": 12, "enteredUnit": "BIGHA", "crop": "SOYBEAN", "cropName": null, "createdAt": "2026-06-01T05:32:00.000Z"
+  "acres": 3, "enteredValue": 12, "enteredUnit": "BIGHA", "crop": "SOYBEAN", "createdAt": "2026-06-01T05:32:00.000Z"
 }
 ```
 
@@ -309,112 +305,15 @@ File: `auth.ts`
 - **Response 200:** `[{ "id": "usr_gautham", "name": "Gautham", "role": "OPERATOR", "phone": "9000000003", "hourlyPay": 120 }]`
 
 #### POST /api/users
-There is no public sign-up for staff. Farmers sign up in the [farmer app](#farmer-app).
-- **Auth:** OWNER. Can create MANAGER, OPERATOR and MECHANIC.
+There is no public sign-up.
+- **Auth:** OWNER can create any role. MANAGER can create only OPERATOR and MECHANIC.
 - **Request:** `{ "name": "Raju Verma", "phone": "9000000005", "role": "OPERATOR", "password": "demo123", "hourlyPay": 120 }` (`hourlyPay` is optional, default 0)
 - **Response 201:** `{ "id": "usr_raju", "name": "Raju Verma", "role": "OPERATOR", "phone": "9000000005", "hourlyPay": 120 }`. No token: the new user logs in on their own.
-- **Errors:** 403 not the owner, or `role` is OWNER (there is only one); 409 `details.phone` already registered
+- **Errors:** 403 a MANAGER creating an OWNER or MANAGER; 409 `details.phone` already registered
 
 #### GET /api/operators
 - **Auth:** Any role
 - **Response 200:** `[{ "id": "usr_gautham", "name": "Gautham", "phone": "9000000003", "onLeaveToday": false }]`
-
-## Farmer app
-
-File: `farmerApp.ts`. For `/kisan` and the sign-up on the home page. A farmer's token has role FARMER and lasts 30 days. It works only here: staff routes answer 403, and a staff token gets 401 here. Every answer is about the farmer in the token.
-
-#### POST /api/farmer/otp
-- **Auth:** Public. A 4-digit code for a phone, to log in or sign up. The phone may be new.
-- **Request:** `{ "phone": "9893011122" }`
-- **Response 200:** `{ "sent": false, "minutes": 10, "demoCode": "4821", "textHi": "राम राम, धरती ऐप के लिए आपका कोड 4821 है। ..." }`. It works once, for 10 minutes and 3 tries, and replaces the last one. No real SMS is sent: it is saved as a FARMER_CODE message. `demoCode` and `textHi` are for showing it on screen, and are left out when `NODE_ENV=production`.
-- **Errors:** 429 asked again within 30 seconds
-
-#### POST /api/farmer/register
-- **Auth:** Public. Creates a farmer, never staff.
-- **Request:** `{ "name": "Geeta Bai Solanki", "phone": "9893011124", "code": "4821", "villageId": "vil_depalpur", "password": "secret1", "acres": 4, "crop": "OTHER", "cropName": "Sugarcane" }` (`cropName` only for OTHER; password 6 to 72 characters; no other fields)
-- **Response 201:** `{ "token": "eyJhbGciOiJIUzI1NiJ9...", "farmer": { "id": "far_geeta", "name": "Geeta Bai Solanki", "phone": "9893011124" }, "hasPassword": true }`
-  - A new farmer also gets a first field, "My field", with the acres and crop.
-  - A phone the office added before gets the password. The farmer keeps the name, village, fields, bookings and khata the office has. The field is added only if there was none.
-- **Errors:** 400 code missing, wrong or expired (`details.code`), or unknown village; 409 the phone already has a password; 429 too many tries
-
-#### POST /api/farmer/login
-- **Auth:** Public
-- **Request:** `{ "phone": "9893011122", "password": "demo123" }`
-- **Response 200:** same as register
-- **Errors:** 401 `Wrong phone or password`, the same for an unknown phone, a farmer without a password and a wrong password
-
-#### POST /api/farmer/login/otp
-- **Auth:** Public
-- **Request:** `{ "phone": "9893011122", "code": "4821" }`
-- **Response 200:** same as register. With `hasPassword: false`, ask for a password next.
-- **Errors:** 401 wrong or expired code; 404 right code, but nobody is registered with the phone; 429 too many tries
-
-#### POST /api/farmer/password
-- **Auth:** Farmer
-- **Request:** `{ "password": "secret1" }`
-- **Response 200:** `{ "ok": true }`
-
-#### GET /api/farmer/villages
-- **Auth:** Public. For the sign-up form.
-- **Response 200:** `[{ "id": "vil_sanwer", "name": "Sanwer" }]`
-
-#### GET /api/farmer/me
-- **Auth:** Farmer
-- **Response 200:** (`fields` are `Field` plus `villageName`)
-```json
-{
-  "id": "far_shivram", "name": "Shivram Patel", "phone": "9893011122", "language": "hi",
-  "passbookToken": "0b9f6c1e-6f0e-4a53-9c1f-2f6c7b1d8e10", "billToken": "5d2c7a90-1b7e-4c55-8a53-0c8f3e9a7b21",
-  "hasPassword": true, "balance": 2550,
-  "village": { "id": "vil_sanwer", "name": "Sanwer" }, "group": { "id": "grp_sanwer", "name": "Sanwer Kisan Samuh" },
-  "fields": [{
-    "id": "fld_shivram_1", "farmerId": "far_shivram", "name": "Nadi wala khet", "villageId": "vil_sanwer", "districtId": "dis_indore",
-    "acres": 3, "enteredValue": 12, "enteredUnit": "BIGHA", "crop": "SOYBEAN", "cropName": null, "createdAt": "2026-06-01T05:32:00.000Z",
-    "villageName": "Sanwer"
-  }]
-}
-```
-
-#### GET /api/farmer/quote
-- **Auth:** Farmer
-- **Request:** `?machineType=HARVESTER&fieldId=fld_shivram_1&date=2026-03-18` (`date` is optional: look from 6:00 that day)
-- **Response 200:** The rate is the one the booking will have. `slot` is the first free time in 7 days. It is `null` when nothing is free (`noSlot` says so) or when the booking waits for rain.
-```json
-{
-  "machineType": "HARVESTER", "fieldId": "fld_shivram_1", "unit": "ACRE", "rate": 2200, "estQty": 3, "total": 6600,
-  "groupRate": false, "waitsForRain": false,
-  "slot": {
-    "start": "2026-03-18T00:30:00.000Z", "end": "2026-03-18T01:42:00.000Z", "travelMinutesBefore": 0,
-    "machine": { "id": "mac_harvester1", "name": "Combine Harvester 1" }, "tractor": null,
-    "operator": { "id": "usr_gautham", "name": "Gautham" }
-  },
-  "noSlot": null
-}
-```
-- **Errors:** 404 not the farmer's own field
-
-#### GET /api/farmer/bookings
-- **Auth:** Farmer
-- **Response 200:** the last 50, newest first: `Booking` plus `tokenPosition` (how many are ahead plus one, `null` when not waiting)
-
-#### POST /api/farmer/bookings
-- **Auth:** Farmer
-- **Request:** `{ "machineType": "HARVESTER", "fieldId": "fld_shivram_1", "start": "2026-03-18T00:30:00.000Z" }` (`start` is the quote's `slot.start`; leave it out only when the booking waits for rain)
-- **Response 201:** same as POST /api/bookings, with the same clash check and messages. Also saved as a WEB request in the inbox, already BOOKED.
-- **Errors:** 404 not the farmer's own field; 409 [Clash](#clash), or an open booking for this field and machine exists
-
-#### POST /api/farmer/bookings/:id/cancel
-- **Auth:** Farmer
-- **Response 200:** `Booking`
-- **Errors:** 404 not the farmer's own booking; 409 already started, done or cancelled
-
-#### GET /api/farmer/khata
-- **Auth:** Farmer
-- **Response 200:** same as [GET /api/public/passbook/:token](#get-apipublicpassbooktoken)
-
-#### GET /api/farmer/bill
-- **Auth:** Farmer
-- **Response 200:** same as [GET /api/public/bill/:token](#get-apipublicbilltoken)
 
 ## Farmers, fields, groups and lookups
 
@@ -422,7 +321,7 @@ File: `farmers.ts`
 
 #### GET /api/farmers
 - **Auth:** Staff. *Paged.*
-- **Request:** `?search=shiv&villageId=vil_sanwer&page=1&limit=50` (search matches name or phone; `limit` up to 5000)
+- **Request:** `?search=shiv&villageId=vil_sanwer&page=1&limit=50` (search matches name or phone)
 - **Response 200:** `{ "items": [Farmer], "total": 1 }`
 
 #### GET /api/farmers/by-phone/:phone
@@ -669,7 +568,6 @@ File: `bookings.ts`
 ```
 
 #### GET /api/schedule/optimise
-**Not built:** the schedule page works out the order itself and sends it to POST /api/schedule/reorder.
 - **Auth:** Staff. A suggestion only; saves nothing.
 - **Request:** `?date=2026-06-20`
 - **Response 200:**
@@ -686,8 +584,8 @@ File: `bookings.ts`
 #### POST /api/schedule/reorder
 - **Auth:** Staff. Call it once per machine to accept a suggestion.
 - **Request:** `{ "orderedIds": ["bkg_106", "bkg_104", "bkg_105"] }` (bookings of one machine on one day)
-- **Response 204:** no body. The jobs share the same start times in the new order. One starts later only when the job before it, with the drive, is not finished yet. Each keeps its tractor and operator. Farmers whose time changes get BOOKING_CONFIRMED. All of them move or none.
-- **Errors:** 400 bookings are from different machines or days, or the day is over; 404; 409 [Clash](#clash), or a booking has already started
+- **Response 204:** no body
+- **Errors:** 400 bookings are from different machines or days; 409 [Clash](#clash), or a booking has already started
 
 #### GET /api/leaves
 - **Auth:** Staff
@@ -1308,7 +1206,7 @@ No token needed. Never return phone numbers of other farmers, staff details or i
 
 # Extras, only if time allows
 
-All Athul, file `bookings.ts`. **None of these are built**, and no screen uses them.
+All Athul, file `bookings.ts`.
 
 #### GET /api/audit-log
 - **Auth:** OWNER. *Paged*, newest first.
@@ -1397,30 +1295,3 @@ For Dhananjay: everything to change in `api.ts`, `extra.ts` and `types.ts`. Anyt
 
 ### Who builds it
 `/dashboard/today`, `/op/diesel` and `/op/pay` move from Athul to Gautham, because they live in his route files.
-
----
-
-# Changes
-
-## 19 December 2026: the backend matches the frontend
-
-For Dhananjay. The frontend is already changed where it had to be.
-
-| What | Change |
-|---|---|
-| [Farmer app](#farmer-app) | Now in this file. The routes existed, but were not written down |
-| POST /farmer/register | New required `code` from POST /farmer/otp. A phone the office added gets the password instead of a 409 |
-| POST /farmer/otp | Also for phones that are not registered. 10 minutes and 3 tries (was 5 and 5). No real SMS any more: `lib/sms.ts` and `FAST2SMS_API_KEY` are gone. New `textHi`; `demoCode` only outside production |
-| POST /farmer/login | One 401 for every failure. It was 404 for an unknown phone, and another text without a password |
-| Farmer token | Has `role: "FARMER"`. Staff routes answer 403, not 401 |
-| GET /farmer/quote | The rate follows the date of the job, as the bill does. It followed the crop |
-| GET /farmer/bookings | New `tokenPosition` |
-| GET /farmer/khata, GET /farmer/bill | New |
-| POST /schedule/reorder | Built, for "Optimise my day" |
-| GET /farmers | `limit` up to 5000. The farmers page and voice booking only got the first 50 |
-| GET /queue | The public `/queue` page uses it now. It called GET /bookings, which needs a login |
-| POST /op/breakdown | The operator's screen uses it now, and shows the real mechanic and the moved tokens |
-| POST /users | Only the OWNER, as the code already did |
-| Field | `cropName` |
-| Message events | New FARMER_CODE |
-| Database | Migration `farmer_accounts`: new table `FarmerCode`. Passwords stay in `FarmerLogin` |

@@ -264,15 +264,6 @@ model FarmerLogin {
   farmer Farmer @relation(fields: [farmerId], references: [id], onDelete: Cascade)
 }
 
-// The latest SMS code of a phone, for the farmer app. By phone, because a new farmer has no row yet.
-model FarmerCode {
-  phone     String   @id
-  codeHash  String
-  expiresAt DateTime
-  tries     Int      @default(0)
-  sentAt    DateTime @default(now())
-}
-
 // Create the leader as a Farmer first, then the group, then set groupId on its members.
 model FarmerGroup {
   id             String   @id @default(cuid())

@@ -67,9 +67,7 @@ export function QueueManage() {
 
 /** Public token board for the office TV or the farmer's phone. No login. */
 export function PublicQueue() {
-  const { t } = useT()
-  const q = useQuery({ queryKey: ['public-queue'], queryFn: api.queue.board, refetchInterval: 10_000 })
-  const { working, next, waiting } = q.data ?? { working: [], next: [], waiting: 0 }
+  const { working, next, waiting } = useQueue()
   return (
     <div className="brand-panel min-h-svh p-6 text-white md:p-10">
       <div className="mx-auto max-w-5xl">
@@ -81,10 +79,10 @@ export function PublicQueue() {
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {working.length === 0 && <p className="text-green-100">—</p>}
           {working.map((b) => (
-            <div key={`${b.machineType}-${b.token}`} className="rounded-xl bg-white p-5 text-slate-900 shadow-lg">
+            <div key={b.id} className="rounded-xl bg-white p-5 text-slate-900 shadow-lg">
               <div className="font-mono text-5xl font-bold text-green-700">#{b.token}</div>
               <div className="mt-2 font-medium">{b.villageName}</div>
-              <div className="text-sm text-slate-500">{t(`machine.${b.machineType}`)}</div>
+              <div className="text-sm text-slate-500">{b.machineName}</div>
             </div>
           ))}
         </div>
@@ -92,15 +90,14 @@ export function PublicQueue() {
         <div className="mt-3 flex flex-wrap gap-3">
           {next.length === 0 && <p className="text-green-100">—</p>}
           {next.map((b) => (
-            <div key={`${b.machineType}-${b.token}`} className="rounded-xl bg-white/10 px-5 py-3 ring-1 ring-white/20">
+            <div key={b.id} className="rounded-xl bg-white/10 px-5 py-3 ring-1 ring-white/20">
               <div className="font-mono text-3xl font-bold">#{b.token}</div>
               <div className="text-sm text-green-100">{b.start && format(new Date(b.start), 'h:mm a')} · {b.villageName}</div>
-              <div className="text-xs text-green-100/80">{t(`machine.${b.machineType}`)}</div>
             </div>
           ))}
         </div>
         <div className="mt-10 flex items-center gap-2 font-deva text-green-100">
-          <CloudRain className="size-5" /> बारिश का इंतज़ार: {waiting} बुकिंग · Waiting for rain: {waiting}
+          <CloudRain className="size-5" /> बारिश का इंतज़ार: {waiting.length} बुकिंग · Waiting for rain: {waiting.length}
         </div>
       </div>
     </div>
