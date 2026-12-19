@@ -128,6 +128,7 @@ export interface Booking {
   stuck?: { minutes: number; reason: string; at: string }[]
   /** joined by the API for lists */
   farmerName?: string
+  villageId?: Id
   villageName?: string
   machineName?: string
   operatorName?: string

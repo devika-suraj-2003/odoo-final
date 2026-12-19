@@ -4,7 +4,7 @@ import type { ZodError } from "zod";
 /** Throw this anywhere in a route or service; the error middleware turns it into { error, details }. */
 export class HttpError extends Error {
   constructor(
-    readonly status: 400 | 401 | 403 | 404 | 409 | 423,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 423 | 429,
     message: string,
     readonly details: Record<string, unknown> = {},
   ) {
