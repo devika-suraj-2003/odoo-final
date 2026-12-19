@@ -1,3 +1,4 @@
+import { toId } from '@/lib/utils'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -20,7 +21,7 @@ export function FarmersList() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const search = params.get('search') ?? ''
-  const villageId = Number(params.get('village')) || undefined
+  const villageId = toId(params.get('village'))
   const [adding, setAdding] = useState(false)
 
   const villages = useQuery({ queryKey: ['villages'], queryFn: api.villages.list })

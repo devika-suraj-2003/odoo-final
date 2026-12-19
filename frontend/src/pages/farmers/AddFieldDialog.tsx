@@ -1,3 +1,4 @@
+import type { Id } from '@/types'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Controller, useForm } from 'react-hook-form'
@@ -12,9 +13,9 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useT } from '@/i18n/I18nProvider'
 import { bighaToAcres, formatAcres } from '@/lib/units'
-import { cn } from '@/lib/utils'
+import { cn, idField, toId } from '@/lib/utils'
 
-export function AddFieldDialog({ open, onOpenChange, farmerId, defaultVillageId }: { open: boolean; onOpenChange: (o: boolean) => void; farmerId: number; defaultVillageId?: number }) {
+export function AddFieldDialog({ open, onOpenChange, farmerId, defaultVillageId }: { open: boolean; onOpenChange: (o: boolean) => void; farmerId: Id; defaultVillageId?: Id }) {
   const { t } = useT()
   const qc = useQueryClient()
   const districts = useQuery({ queryKey: ['districts'], queryFn: api.districts.list })
@@ -23,8 +24,8 @@ export function AddFieldDialog({ open, onOpenChange, farmerId, defaultVillageId 
 
   const schema = z.object({
     name: z.string().trim().min(2, t('field.nameInvalid')),
-    districtId: z.coerce.number<string | number>().int().positive(t('field.districtRequired')),
-    villageId: z.coerce.number<string | number>().int().positive(t('farmer.villageRequired')),
+    districtId: idField(t('field.districtRequired')),
+    villageId: idField(t('farmer.villageRequired')),
     enteredUnit: z.enum(['BIGHA', 'ACRE']),
     enteredValue: z.coerce.number<string | number>().positive(t('field.sizeInvalid')).max(400, t('field.sizeTooBig')),
     crop: z.enum(['SOYBEAN', 'WHEAT', 'OTHER']),
@@ -37,7 +38,7 @@ export function AddFieldDialog({ open, onOpenChange, farmerId, defaultVillageId 
   })
   const e = form.formState.errors
   const [districtId, unit, rawValue] = form.watch(['districtId', 'enteredUnit', 'enteredValue'])
-  const district = districts.data?.find((d) => d.id === Number(districtId))
+  const district = districts.data?.find((d) => d.id === toId(districtId))
   const value = Number(rawValue)
   const acres = district && value > 0 ? (unit === 'ACRE' ? value : bighaToAcres(value, district.bighaToAcre)) : null
 
@@ -79,7 +80,7 @@ export function AddFieldDialog({ open, onOpenChange, farmerId, defaultVillageId 
                 <Select value={field.value ? String(field.value) : ''} onValueChange={field.onChange} disabled={!districtId}>
                   <SelectTrigger aria-invalid={!!e.villageId}><SelectValue placeholder={t('farmer.pickVillage')} /></SelectTrigger>
                   <SelectContent>
-                    {villages.data?.filter((v) => v.districtId === Number(districtId)).map((v) => <SelectItem key={v.id} value={String(v.id)}>{v.name}</SelectItem>)}
+                    {villages.data?.filter((v) => v.districtId === toId(districtId)).map((v) => <SelectItem key={v.id} value={String(v.id)}>{v.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               )} />

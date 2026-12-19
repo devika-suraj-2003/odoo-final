@@ -1,3 +1,4 @@
+import { toId } from '@/lib/utils'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -21,7 +22,7 @@ export function DieselFill() {
   const [photo, setPhoto] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const save = useMutation({
-    mutationFn: () => api.op.diesel({ machineId: Number(machineId), litres: Number(litres), amount: Number(amount), engineHours: Number(hours), photo: photo! }),
+    mutationFn: () => api.op.diesel({ machineId: toId(machineId)!, litres: Number(litres), amount: Number(amount), engineHours: Number(hours), photo: photo! }),
     onError: (e) => toast.error(toApiError(e).error),
   })
   const engines = (machines.data ?? []).filter((m) => m.expectedLitresPerHour)

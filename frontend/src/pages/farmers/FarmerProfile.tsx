@@ -1,3 +1,4 @@
+import { toId } from '@/lib/utils'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -18,7 +19,7 @@ import { AddFieldDialog } from './AddFieldDialog'
 
 export function FarmerProfile() {
   const { t } = useT()
-  const id = Number(useParams().id)
+  const id = toId(useParams().id)!
   const [params, setParams] = useSearchParams()
   const [addingField, setAddingField] = useState(params.get('addField') === '1')
   const query = useQuery({ queryKey: ['farmer', id], queryFn: () => api.farmers.get(id) })

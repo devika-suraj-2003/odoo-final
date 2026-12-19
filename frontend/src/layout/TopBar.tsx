@@ -26,7 +26,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   const initials = user?.name.split(' ').map((p) => p[0]).slice(0, 2).join('') ?? ''
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-white/70 px-4 backdrop-blur md:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-black/[.05] bg-background/90 px-4 backdrop-blur md:px-8">
       <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenu} aria-label="Open menu">
         <Menu />
       </Button>

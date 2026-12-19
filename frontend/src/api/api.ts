@@ -1,12 +1,28 @@
 // Every screen talks to the backend through this file only.
 // VITE_USE_MOCK=true -> mock data; false -> Athul's API at VITE_API_URL.
 import axios, { AxiosError } from 'axios'
-import type { BreakdownReport, DieselFill as DieselFillRow, ServiceRecord, ReturnResult, SmallTool, ToolRental, FarmerBill, KhataRow, LedgerEntry, PayMethod, Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
+import type { Id, BreakdownReport, DieselFill as DieselFillRow, ServiceRecord, ReturnResult, SmallTool, ToolRental, FarmerBill, KhataRow, LedgerEntry, PayMethod, Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
 import * as mock from './mock/data'
 import { addToOutbox, cacheJobs, cachedJobs, isOffline, updateCachedJob, type OutboxItem } from '@/lib/outbox'
 import { settleTool, TOOL_DEPOSIT, bookingMessage, NEEDS_TRACTOR, TRAVEL_MINUTES, workHours } from '@/lib/booking'
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
+/**
+ * Parts of the real API that are ready, while the rest stays on demo data.
+ * VITE_LIVE=auth,farmers  -> login and farmers come from Athul's backend, everything else is mock.
+ * VITE_USE_MOCK=false     -> everything is live.
+ */
+const LIVE = new Set((import.meta.env.VITE_LIVE ?? '').split(',').map((s: string) => s.trim()).filter(Boolean))
+export const live = (part: 'auth' | 'farmers') => !USE_MOCK || LIVE.has(part)
+export const SIGNUP_OPEN = !live('auth')
+const MOCK_ID_KEY = 'dharti.mockId'
+/** The signed-in user's id in the demo data. With live login, the demo user with the same phone. */
+export function mockMeId(): Id | undefined {
+  const token = localStorage.getItem(TOKEN_KEY)
+  if (token?.startsWith('mock-')) return toIdLocal(token.slice(5))
+  return toIdLocal(localStorage.getItem(MOCK_ID_KEY) ?? undefined)
+}
+const toIdLocal = (v?: string) => (v === undefined || v === '' ? undefined : /^\d+$/.test(v) ? Number(v) : v)
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api'
 export const TOKEN_KEY = 'dharti.token'
 
@@ -54,38 +70,38 @@ const mockUsers = (): (User & { password: string })[] => [
 export interface NewFarmer {
   name: string
   phone: string
-  villageId: number
-  groupId?: number | null
+  villageId: Id
+  groupId?: Id | null
   language: 'hi' | 'en'
 }
 
 export interface NewField {
-  farmerId: number
+  farmerId: Id
   name: string
-  villageId: number
-  districtId: number
+  villageId: Id
+  districtId: Id
   enteredValue: number
   enteredUnit: 'BIGHA' | 'ACRE'
   crop: Field['crop']
 }
 
 export interface NewBookingLine {
-  farmerId: number
-  fieldId: number
+  farmerId: Id
+  fieldId: Id
   qty: number
 }
 export interface NewBooking {
   lines: NewBookingLine[]
   machineType: Booking['machineType']
-  machineId?: number | null
-  tractorId?: number | null
-  operatorId?: number | null
+  machineId?: Id | null
+  tractorId?: Id | null
+  operatorId?: Id | null
   /** first job start; later lines follow one after another. null = waiting for rain */
   start: string | null
   rate: number
   unit: Booking['unit']
   priceOverrideReason?: string | null
-  groupId?: number | null
+  groupId?: Id | null
 }
 export interface Clash {
   token: number
@@ -169,7 +185,7 @@ function khataRow(f: Farmer): KhataRow {
   }
 }
 
-function billFor(farmerId: number): FarmerBill {
+function billFor(farmerId: Id): FarmerBill {
   const row = khataRow(mock.farmers.find((f) => f.id === farmerId)!)
   let running = 0
   const entries = mock.ledger.filter((e) => e.farmerId === farmerId).sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ ...e, running: (running += e.amount) }))
@@ -190,28 +206,38 @@ function joinJob(b: Booking): Booking {
 const opDirect = {
   jobs: (): Promise<Booking[]> => {
     if (!USE_MOCK) return get('/op/jobs')
-    const me = Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', ''))
+    const me = mockMeId()
     return wait(mock.bookings.filter((b) => b.operatorId === me && b.start && b.status !== 'CANCELLED').sort((a, b) => a.start!.localeCompare(b.start!)).map(joinJob))
   },
-  job: (id: number): Promise<Booking> => {
+  job: (id: Id): Promise<Booking> => {
     if (!USE_MOCK) return get(`/op/jobs/${id}`)
     const b = mock.bookings.find((x) => x.id === id)
     return b ? wait(joinJob(b)) : Promise.reject({ error: 'Job not found' })
   },
-  start: (id: number, photo: string, at?: string): Promise<Booking> => {
+  start: (id: Id, photo: string, at?: string): Promise<Booking> => {
     if (!USE_MOCK) return post(`/op/jobs/${id}/start`, { photo, at })
     const b = mock.bookings.find((x) => x.id === id)!
     Object.assign(b, { status: 'IN_PROGRESS', startedAt: at ?? new Date().toISOString(), startPhoto: photo })
     return wait(joinJob(b))
   },
-  stuck: (id: number, minutes: number, reason: string, at?: string): Promise<Booking> => {
+  stuck: (id: Id, minutes: number, reason: string, at?: string): Promise<Booking> => {
     if (!USE_MOCK) return post(`/op/jobs/${id}/stuck`, { minutes, reason, at })
     const b = mock.bookings.find((x) => x.id === id)!
     b.stuck = [...(b.stuck ?? []), { minutes, reason, at: at ?? new Date().toISOString() }]
     return wait(joinJob(b))
   },
-  finish: (id: number, input: { photo: string; actualQty: number; confirmedBy: 'OTP' | 'ON_SCREEN'; otp?: string }, at?: string): Promise<{ booking: Booking; amount: number }> => {
-    if (!USE_MOCK) return post(`/op/jobs/${id}/finish`, { ...input, at })
+  finish: (id: Id, input: { photo: string; actualQty: number; confirmedBy: 'OTP' | 'ON_SCREEN'; otp?: string }, at?: string): Promise<{ booking: Booking; amount: number }> => {
+    if (!USE_MOCK) {
+      // Real API: /end saves the readings (and sends the OTP), then /confirm closes the job.
+      // Offline jobs arrive here with confirmedBy ON_SCREEN and the time they really happened.
+      const cached = cachedJobs().find((j) => j.id === id) as (Booking & { job?: { startMeter?: number } }) | undefined
+      const startMeter = cached?.job?.startMeter
+      const end = { acresDone: input.actualQty, endMeter: cached?.unit === 'HOUR' && startMeter !== undefined ? startMeter + input.actualQty : undefined, photoUrl: input.photo, at }
+      const confirm = input.confirmedBy === 'OTP'
+        ? { confirmMethod: 'OTP', otp: input.otp, at }
+        : { confirmMethod: 'ON_SCREEN', confirmedByName: cached?.farmerName ?? 'Farmer', at }
+      return post(`/op/jobs/${id}/end`, end).then(() => post(`/op/jobs/${id}/confirm`, confirm))
+    }
     if (input.confirmedBy === 'OTP' && input.otp !== '1234') return Promise.reject({ error: 'Wrong code. Ask the farmer to read it again.', details: { otp: 'wrong' }, status: 400 })
     const b = mock.bookings.find((x) => x.id === id)!
     if (b.status === 'DONE') return wait({ booking: joinJob(b), amount: Math.round((b.actualQty ?? input.actualQty) * b.rate) })
@@ -219,13 +245,13 @@ const opDirect = {
     mock.ledger.push({ id: Date.now(), farmerId: b.farmerId, date: b.finishedAt!, kind: 'CHARGE', text: `${b.machineName}, ${input.actualQty} ${b.unit === 'HOUR' ? 'hours' : 'acres'}`, amount: Math.round(input.actualQty * b.rate), bookingToken: b.token, photos: [b.startPhoto, b.endPhoto].filter(Boolean) as string[] })
     return wait({ booking: joinJob(b), amount: Math.round(input.actualQty * b.rate) })
   },
-  diesel: (input: { machineId: number; litres: number; amount: number; engineHours: number; photo: string }, at?: string): Promise<{ expectedLitres: number; flagged: boolean }> => {
+  diesel: (input: { machineId: Id; litres: number; amount: number; engineHours: number; photo: string }, at?: string): Promise<{ expectedLitres: number; flagged: boolean }> => {
     if (!USE_MOCK) return post('/op/diesel', { ...input, at })
     const m = mock.machines.find((x) => x.id === input.machineId)
     const hoursSinceFill = 6
     const expectedLitres = Math.round(hoursSinceFill * (m?.expectedLitresPerHour ?? 4.5))
     const flagged = input.litres > expectedLitres * 1.2
-    const me = mock.users.find((u) => u.id === Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', '')))
+    const me = mock.users.find((u) => u.id === mockMeId())
     mock.dieselFills.unshift({ id: Date.now(), machineId: input.machineId, operatorName: me?.name ?? 'Operator', at: at ?? new Date().toISOString(), litres: input.litres, amount: input.amount, hoursWorked: hoursSinceFill, expectedLitres, flagged })
     return wait({ expectedLitres, flagged })
   },
@@ -234,7 +260,7 @@ const opDirect = {
 export const api = {
   auth: {
     register: (input: RegisterInput): Promise<{ token: string; user: User }> => {
-      if (!USE_MOCK) return post('/auth/register', input)
+      if (live('auth')) return Promise.reject({ error: 'Ask the owner or manager to add you. There is no public sign-up.' })
       if (mockUsers().some((u) => u.phone === input.phone))
         return Promise.reject({ error: 'An account with this phone number already exists' })
       const user = { id: Date.now(), name: input.name, phone: input.phone, role: input.role }
@@ -243,7 +269,13 @@ export const api = {
       return wait({ token: `mock-${user.id}`, user })
     },
     login: (phone: string, password: string): Promise<{ token: string; user: User }> => {
-      if (!USE_MOCK) return post('/auth/login', { phone, password })
+      if (live('auth'))
+        return post<{ token: string; user: User }>('/auth/login', { phone, password }).then((r) => {
+          // Keep demo screens working for this person while only part of the API is live
+          const demo = mock.users.find((u) => u.phone === r.user.phone)
+          if (demo) localStorage.setItem(MOCK_ID_KEY, String(demo.id))
+          return r
+        })
       const found = mockUsers().find((u) => u.phone === phone && u.password === password)
       if (!found) return Promise.reject({ error: 'Wrong phone number or password' })
       const { password: _pw, ...user } = found
@@ -251,8 +283,8 @@ export const api = {
       return wait({ token: `mock-${user.id}`, user })
     },
     me: (): Promise<User> => {
-      if (!USE_MOCK) return get('/auth/me')
-      const id = Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', ''))
+      if (live('auth')) return get('/auth/me')
+      const id = mockMeId()
       const found = mockUsers().find((u) => u.id === id)
       const user = found && { id: found.id, name: found.name, phone: found.phone, role: found.role }
       return user ? wait(user, 50) : Promise.reject({ error: 'Not logged in' })
@@ -274,15 +306,15 @@ export const api = {
   },
 
   farmers: {
-    list: (params: { search?: string; villageId?: number } = {}): Promise<Paged<Farmer>> => {
-      if (!USE_MOCK) return get('/farmers', params)
+    list: (params: { search?: string; villageId?: Id } = {}): Promise<Paged<Farmer>> => {
+      if (live('farmers')) return get('/farmers', params)
       const items = search(mock.farmers, params.search)
         .filter((f) => !params.villageId || f.villageId === params.villageId)
         .map((f) => ({ ...f, balance: khataRow(f).balance, villageName: mock.villages.find((v) => v.id === f.villageId)?.name }))
       return wait({ items, total: items.length })
     },
-    get: (id: number): Promise<FarmerDetail> => {
-      if (!USE_MOCK) return get(`/farmers/${id}`)
+    get: (id: Id): Promise<FarmerDetail> => {
+      if (live('farmers')) return get(`/farmers/${id}`)
       const f = mock.farmers.find((x) => x.id === id)
       if (!f) return Promise.reject({ error: 'Farmer not found' })
       return wait({
@@ -295,7 +327,7 @@ export const api = {
       })
     },
     create: (input: NewFarmer): Promise<Farmer> => {
-      if (!USE_MOCK) return post('/farmers', input)
+      if (live('farmers')) return post('/farmers', input)
       if (mock.farmers.some((f) => f.phone === input.phone)) return Promise.reject({ error: 'A farmer with this phone number already exists', details: { phone: 'duplicate' } })
       const farmer: Farmer = { id: Date.now(), reliabilityScore: 60, balance: 0, ...input }
       mock.farmers.unshift(farmer)
@@ -303,12 +335,12 @@ export const api = {
       return wait(farmer)
     },
     byPhone: (phone: string): Promise<Farmer | null> =>
-      USE_MOCK ? wait(mock.farmers.find((f) => f.phone === phone) ?? null, 150) : get(`/farmers/by-phone/${phone}`),
+      !live('farmers') ? wait(mock.farmers.find((f) => f.phone === phone) ?? null, 150) : get(`/farmers/by-phone/${phone}`),
   },
 
   fields: {
     create: (input: NewField): Promise<Field> => {
-      if (!USE_MOCK) return post('/fields', input)
+      if (live('farmers')) return post('/fields', input)
       const district = mock.districts.find((d) => d.id === input.districtId)!
       const acres = input.enteredUnit === 'ACRE' ? input.enteredValue : Math.round(input.enteredValue * district.bighaToAcre * 100) / 100
       const field: Field = { id: Date.now(), acres, ...input }
@@ -319,7 +351,7 @@ export const api = {
 
   groups: {
     list: (): Promise<(FarmerGroup & { leaderName?: string; members: Farmer[] })[]> => {
-      if (!USE_MOCK) return get('/groups')
+      if (live('farmers')) return get('/groups')
       return wait(
         mock.groups.map((g) => ({
           ...g,
@@ -329,24 +361,24 @@ export const api = {
       )
     },
     /** Every member with their fields, for booking the whole group at once. */
-    members: (groupId: number): Promise<{ farmer: Farmer; fields: Field[] }[]> => {
-      if (!USE_MOCK) return get(`/groups/${groupId}/members`)
+    members: (groupId: Id): Promise<{ farmer: Farmer; fields: Field[] }[]> => {
+      if (live('farmers')) return get(`/groups/${groupId}/members`)
       const g = mock.groups.find((x) => x.id === groupId)
       return wait((g?.memberIds ?? []).map((id) => ({ farmer: mock.farmers.find((f) => f.id === id)!, fields: mock.fields.filter((f) => f.farmerId === id) })))
     },
     create: (input: Omit<FarmerGroup, 'id'>): Promise<FarmerGroup> => {
-      if (!USE_MOCK) return post('/groups', input)
+      if (live('farmers')) return post('/groups', input)
       const g = { id: Date.now(), ...input }
       mock.groups.push(g)
       return wait(g)
     },
   },
 
-  districts: { list: (): Promise<District[]> => (USE_MOCK ? wait(mock.districts) : get('/districts')) },
-  villages: { list: (): Promise<Village[]> => (USE_MOCK ? wait(mock.villages) : get('/villages')) },
+  districts: { list: (): Promise<District[]> => (!live('farmers') ? wait(mock.districts) : get('/districts')) },
+  villages: { list: (): Promise<Village[]> => (!live('farmers') ? wait(mock.villages) : get('/villages')) },
   machines: { list: (): Promise<Machine[]> => (USE_MOCK ? wait(mock.machines) : get('/machines')) },
 
-  operators: { list: (): Promise<{ id: number; name: string; phone: string }[]> => (USE_MOCK ? wait(mock.operators) : get('/operators')) },
+  operators: { list: (): Promise<{ id: Id; name: string; phone: string }[]> => (!live('farmers') ? wait(mock.operators) : get('/operators')) },
 
   bookings: {
     list: (params: { date?: string; status?: string } = {}): Promise<Paged<Booking>> =>
@@ -385,7 +417,7 @@ export const api = {
       })
       return wait({ bookings: created, messages }, 500)
     },
-    setStatus: (id: number, status: Booking['status']): Promise<Booking> => {
+    setStatus: (id: Id, status: Booking['status']): Promise<Booking> => {
       if (!USE_MOCK) return http.patch<Booking>(`/bookings/${id}`, { status }).then((r) => r.data)
       const b = mock.bookings.find((x) => x.id === id)!
       b.status = status
@@ -404,7 +436,7 @@ export const api = {
       mock.requests.unshift(r)
       return wait(r)
     },
-    update: (id: number, patch: Partial<Pick<Request, 'status' | 'closedReason' | 'lostDemand'>>): Promise<Request> => {
+    update: (id: Id, patch: Partial<Pick<Request, 'status' | 'closedReason' | 'lostDemand'>>): Promise<Request> => {
       if (!USE_MOCK) return http.patch<Request>(`/requests/${id}`, patch).then((r) => r.data)
       const r = mock.requests.find((x) => x.id === id)!
       Object.assign(r, patch, patch.status === 'CALLED_BACK' ? { calledBackAt: new Date().toISOString() } : {})
@@ -417,13 +449,13 @@ export const api = {
     // Offline mode: with no signal, the job list comes from the phone's saved copy and
     // start / stuck / finish / diesel are saved in the outbox with their real time (lib/outbox.ts).
     jobs: async (): Promise<Booking[]> => {
-      const mine = () => { const me = Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', '')); return cachedJobs().filter((b) => !USE_MOCK || b.operatorId === me).sort((a, b) => a.start!.localeCompare(b.start!)) }
+      const mine = () => { const me = mockMeId(); return cachedJobs().filter((b) => !USE_MOCK || b.operatorId === me).sort((a, b) => a.start!.localeCompare(b.start!)) }
       if (isOffline()) return wait(mine(), 150)
       const jobs = await opDirect.jobs()
       cacheJobs(jobs)
       return jobs
     },
-    job: async (id: number): Promise<Booking> => {
+    job: async (id: Id): Promise<Booking> => {
       if (isOffline()) {
         const saved = cachedJobs().find((j) => j.id === id)
         return saved ? wait(saved, 150) : Promise.reject({ error: 'No signal, and this job is not saved on the phone yet.' })
@@ -432,14 +464,14 @@ export const api = {
       cacheJobs([job])
       return job
     },
-    start: (id: number, photo: string): Promise<Booking> => {
+    start: (id: Id, photo: string): Promise<Booking> => {
       if (!isOffline()) return opDirect.start(id, photo)
       const at = new Date().toISOString()
       const job = updateCachedJob(id, { status: 'IN_PROGRESS', startedAt: at, startPhoto: photo })
       addToOutbox({ kind: 'start', jobId: id, label: `#${job?.token ?? id} started`, body: { photo }, at })
       return wait(job!, 150)
     },
-    stuck: (id: number, minutes: number, reason: string): Promise<Booking> => {
+    stuck: (id: Id, minutes: number, reason: string): Promise<Booking> => {
       if (!isOffline()) return opDirect.stuck(id, minutes, reason)
       const at = new Date().toISOString()
       const old = cachedJobs().find((j) => j.id === id)
@@ -448,14 +480,14 @@ export const api = {
       return wait(job!, 150)
     },
     /** Farmer confirms with the SMS code, or by tapping yes on the operator's phone when there is no signal. */
-    finish: (id: number, input: { photo: string; actualQty: number; confirmedBy: 'OTP' | 'ON_SCREEN'; otp?: string }): Promise<{ booking: Booking; amount: number }> => {
+    finish: (id: Id, input: { photo: string; actualQty: number; confirmedBy: 'OTP' | 'ON_SCREEN'; otp?: string }): Promise<{ booking: Booking; amount: number }> => {
       if (!isOffline()) return opDirect.finish(id, input)
       const at = new Date().toISOString()
       const job = updateCachedJob(id, { status: 'DONE', finishedAt: at, endPhoto: input.photo, actualQty: input.actualQty, confirmedBy: 'ON_SCREEN' })!
       addToOutbox({ kind: 'finish', jobId: id, label: `#${job.token} finished`, body: { ...input, confirmedBy: 'ON_SCREEN', otp: undefined }, at })
       return wait({ booking: job, amount: Math.round(input.actualQty * job.rate) }, 150)
     },
-    diesel: (input: { machineId: number; litres: number; amount: number; engineHours: number; photo: string }): Promise<{ expectedLitres: number; flagged: boolean; queued?: boolean }> => {
+    diesel: (input: { machineId: Id; litres: number; amount: number; engineHours: number; photo: string }): Promise<{ expectedLitres: number; flagged: boolean; queued?: boolean }> => {
       if (!isOffline()) return opDirect.diesel(input)
       addToOutbox({ kind: 'diesel', label: `Diesel ${input.litres} L`, body: input })
       return wait({ expectedLitres: 0, flagged: false, queued: true }, 150)
@@ -477,13 +509,13 @@ export const api = {
       const next = new Date(); next.setDate(next.getDate() + ((6 - next.getDay() + 7) % 7 || 7))
       return wait({ hourlyPay: 120, days, totalHours, amount: totalHours * 120, payDay: next.toISOString() })
     },
-    breakdown: (input: { machineId: number; partId: number | null; note: string; photo: string | null }): Promise<{ part?: Part; inStock: boolean; mechanicName: string; affectedTokens: number[] }> => {
+    breakdown: (input: { machineId: Id; partId: Id | null; note: string; photo: string | null }): Promise<{ part?: Part; inStock: boolean; mechanicName: string; affectedTokens: number[] }> => {
       if (!USE_MOCK) return post('/op/breakdown', input)
       const part = mock.parts.find((p) => p.id === input.partId)
       const affected = mock.bookings.filter((b) => (b.machineId === input.machineId || b.tractorId === input.machineId) && b.status === 'CONFIRMED').map((b) => b.token)
       const m = mock.machines.find((x) => x.id === input.machineId)
       if (m) m.status = 'BROKEN'
-      const me = mock.users.find((u) => u.id === Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', '')))
+      const me = mock.users.find((u) => u.id === mockMeId())
       mock.breakdowns.unshift({ id: Date.now(), machineId: input.machineId, partId: input.partId || null, note: input.note || 'Reported from field', reportedBy: me?.name ?? 'Operator', at: new Date().toISOString(), status: 'OPEN', affectedTokens: affected })
       return wait({ part, inStock: !!part && part.qty > 0, mechanicName: 'Dhananjay Krishna', affectedTokens: affected }, 500)
     },
@@ -494,8 +526,8 @@ export const api = {
       if (!USE_MOCK) return get('/khata')
       return wait(mock.farmers.map(khataRow).sort((a, b) => b.balance - a.balance))
     },
-    bill: (farmerId: number): Promise<FarmerBill> => (USE_MOCK ? wait(billFor(farmerId)) : get(`/khata/${farmerId}`)),
-    pay: (farmerId: number, input: { amount: number; method: PayMethod; note?: string }): Promise<LedgerEntry> => {
+    bill: (farmerId: Id): Promise<FarmerBill> => (USE_MOCK ? wait(billFor(farmerId)) : get(`/khata/${farmerId}`)),
+    pay: (farmerId: Id, input: { amount: number; method: PayMethod; note?: string }): Promise<LedgerEntry> => {
       if (!USE_MOCK) return post(`/khata/${farmerId}/payments`, input)
       const row = khataRow(mock.farmers.find((f) => f.id === farmerId)!)
       if (input.amount > row.balance) return Promise.reject({ error: `More than the ₹${row.balance} owed`, details: { amount: 'too_much' } })
@@ -504,7 +536,7 @@ export const api = {
       return wait(entry)
     },
     /** Queues the reminder SMS. Backend skips anyone reminded in the last 3 days. */
-    remind: (farmerIds: number[]): Promise<{ sent: number; skipped: number }> => {
+    remind: (farmerIds: Id[]): Promise<{ sent: number; skipped: number }> => {
       if (!USE_MOCK) return post('/khata/reminders', { farmerIds })
       let sent = 0
       let skipped = 0
@@ -532,7 +564,7 @@ export const api = {
       })
       return wait({ tools: mock.tools, rentals })
     },
-    rent: (input: { toolId: number; farmerId: number; days: number }): Promise<ToolRental> => {
+    rent: (input: { toolId: Id; farmerId: Id; days: number }): Promise<ToolRental> => {
       if (!USE_MOCK) return post('/tools/rentals', input)
       const tool = mock.tools.find((t) => t.id === input.toolId)!
       if (tool.status !== 'IN_STORE') return Promise.reject({ error: `${tool.name} is not in the store` })
@@ -543,7 +575,7 @@ export const api = {
       return wait(r)
     },
     /** Rent and late fee go to the khata; damage comes out of the deposit, anything above it goes to the khata too. */
-    giveBack: (rentalId: number, input: { damage: number; damageNote?: string }): Promise<ReturnResult> => {
+    giveBack: (rentalId: Id, input: { damage: number; damageNote?: string }): Promise<ReturnResult> => {
       if (!USE_MOCK) return post(`/tools/rentals/${rentalId}/return`, input)
       const r = mock.rentals.find((x) => x.id === rentalId)!
       const now = new Date()
@@ -561,7 +593,7 @@ export const api = {
 
   parts: {
     list: (): Promise<Part[]> => (USE_MOCK ? wait(mock.parts) : get('/parts')),
-    adjust: (id: number, delta: number): Promise<Part> => {
+    adjust: (id: Id, delta: number): Promise<Part> => {
       if (!USE_MOCK) return post(`/parts/${id}/adjust`, { delta })
       const p = mock.parts.find((x) => x.id === id)!
       if (p.qty + delta < 0) return Promise.reject({ error: 'Not enough in store' })
@@ -581,13 +613,13 @@ export const api = {
   },
 
   fleet: {
-    machine: (id: number): Promise<{ machine: Machine; services: ServiceRecord[]; fills: DieselFillRow[]; breakdowns: BreakdownReport[] }> => {
+    machine: (id: Id): Promise<{ machine: Machine; services: ServiceRecord[]; fills: DieselFillRow[]; breakdowns: BreakdownReport[] }> => {
       if (!USE_MOCK) return get(`/machines/${id}`)
       const machine = mock.machines.find((m) => m.id === id)
       if (!machine) return Promise.reject({ error: 'Machine not found' })
       return wait({ machine, services: mock.services.filter((x) => x.machineId === id).sort((a, b) => b.at.localeCompare(a.at)), fills: mock.dieselFills.filter((x) => x.machineId === id), breakdowns: mock.breakdowns.filter((x) => x.machineId === id).map(joinBreakdown) })
     },
-    service: (id: number, note: string): Promise<Machine> => {
+    service: (id: Id, note: string): Promise<Machine> => {
       if (!USE_MOCK) return post(`/machines/${id}/service`, { note })
       const m = mock.machines.find((x) => x.id === id)!
       m.lastServiceAtHours = m.engineHours
@@ -596,7 +628,7 @@ export const api = {
     },
     breakdowns: (): Promise<BreakdownReport[]> => (USE_MOCK ? wait(mock.breakdowns.map(joinBreakdown)) : get('/breakdowns')),
     /** FIXING -> machine in repair; FIXED -> machine available again and the part comes out of the store. */
-    setBreakdown: (id: number, status: BreakdownReport['status']): Promise<BreakdownReport> => {
+    setBreakdown: (id: Id, status: BreakdownReport['status']): Promise<BreakdownReport> => {
       if (!USE_MOCK) return http.patch<BreakdownReport>(`/breakdowns/${id}`, { status }).then((r) => r.data)
       const b = mock.breakdowns.find((x) => x.id === id)!
       if (status === 'FIXED') {

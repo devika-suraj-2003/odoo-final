@@ -13,13 +13,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="brand-panel flex h-full flex-col text-sidebar-foreground">
-      <div className="flex h-14 items-center gap-2.5 border-b border-white/10 px-4">
+      <div className="flex h-16 items-center gap-2.5 px-5">
         <Logo light subtitle={user ? t(`role.${user.role}`) : undefined} />
       </div>
-      <nav className="flex-1 overflow-y-auto px-3 py-3">
+      <nav className="flex-1 overflow-y-auto px-3 pb-4">
         {groups.map((g) => (
-          <div key={g} className="mb-4">
-            <div className="px-3 pb-1.5 text-[11px] font-medium tracking-wide text-green-200/60">{t(`navgroup.${g}`)}</div>
+          <div key={g} className="mt-5 first:mt-1">
+            <div className="px-3 pb-2 text-xs font-medium text-mint/55">{t(`navgroup.${g}`)}</div>
             <div className="space-y-0.5">
               {items
                 .filter((i) => i.group === g)
@@ -31,12 +31,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={onNavigate}
                     className={({ isActive }) =>
                       cn(
-                        'flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm text-green-50/85 transition-colors hover:bg-white/8 hover:text-white',
-                        isActive && 'bg-white font-medium text-green-800 shadow-sm hover:bg-white hover:text-green-800',
+                        'flex h-10 items-center gap-3 rounded-xl px-3 text-[15px] text-sidebar-foreground/80 transition-colors hover:bg-white/[.07] hover:text-white',
+                        isActive && 'bg-mint font-medium text-brand-dark hover:bg-mint hover:text-brand-dark',
                       )
                     }
                   >
-                    <Icon className="size-4" />
+                    <Icon className="size-[18px]" />
                     {t(label)}
                   </NavLink>
                 ))}

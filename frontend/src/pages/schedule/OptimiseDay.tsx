@@ -6,7 +6,7 @@ import { extra } from '@/api/extra'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useT } from '@/i18n/I18nProvider'
-import type { Booking } from '@/types'
+import type { Id, Booking } from '@/types'
 
 // Village positions (lon, lat). Real data comes from the villages table.
 const POS: Record<string, [number, number]> = {
@@ -41,7 +41,7 @@ export function OptimiseDay({ jobs }: { jobs: Booking[] }) {
   const { t } = useT()
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
-  const byMachine = new Map<number, Booking[]>()
+  const byMachine = new Map<Id, Booking[]>()
   for (const j of jobs.filter((x) => x.status === 'CONFIRMED' && x.machineId)) byMachine.set(j.machineId!, [...(byMachine.get(j.machineId!) ?? []), j])
   const plans = [...byMachine.values()].filter((list) => list.length > 1).map((list) => {
     const now = [...list].sort((a, b) => a.start!.localeCompare(b.start!))

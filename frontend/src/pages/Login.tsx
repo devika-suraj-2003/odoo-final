@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { useState } from 'react'
 import { Award, Camera, CloudRain, Crown, Languages, PhoneIncoming, Volume2, Loader2, ShieldCheck, Tractor, UserCog, Wrench } from 'lucide-react'
-import { demoAccounts, toApiError, USE_MOCK } from '@/api/api'
+import { demoAccounts, live, SIGNUP_OPEN, toApiError, USE_MOCK } from '@/api/api'
 import { HOME_BY_ROLE, useAuth } from '@/auth/AuthContext'
 import { useT } from '@/i18n/I18nProvider'
 import { PHONE_REGEX } from '@/lib/units'
@@ -142,10 +142,13 @@ export function Login() {
           </p>
 
           <Tabs value={tab} onValueChange={(v) => { setTab(v as typeof tab); setServerError(null) }} className="mt-6">
-            <TabsList className="grid h-10 w-full grid-cols-2">
-              <TabsTrigger value="signin">{t('login.submit')}</TabsTrigger>
-              <TabsTrigger value="signup">{t('signup.submit')}</TabsTrigger>
-            </TabsList>
+            {/* The real API has no public sign-up: staff add users */}
+            {SIGNUP_OPEN && (
+              <TabsList className="grid h-11 w-full grid-cols-2">
+                <TabsTrigger value="signin">{t('login.submit')}</TabsTrigger>
+                <TabsTrigger value="signup">{t('signup.submit')}</TabsTrigger>
+              </TabsList>
+            )}
 
             <TabsContent value="signin" className="mt-5">
               <form onSubmit={signIn.handleSubmit((v) => run(() => login(v.phone, v.password)))} className="space-y-4" noValidate>
@@ -246,7 +249,7 @@ export function Login() {
               </form>
             </TabsContent>
           </Tabs>
-          {USE_MOCK && <p className="mt-6 text-center text-xs text-muted-foreground">Running on mock data</p>}
+          {USE_MOCK && <p className="mt-6 text-center text-xs text-muted-foreground">{live('auth') ? 'Live login and farmers · other screens on demo data' : 'Running on mock data'}</p>}
         </div>
       </section>
     </div>

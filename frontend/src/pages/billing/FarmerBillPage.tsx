@@ -12,13 +12,13 @@ import { Input } from '@/components/ui/input'
 import { useT } from '@/i18n/I18nProvider'
 import { reminderMessage, whatsappLink } from '@/lib/booking'
 import { formatRupees } from '@/lib/units'
-import { cn } from '@/lib/utils'
+import { cn, toId } from '@/lib/utils'
 import type { FarmerBill, PayMethod } from '@/types'
 import { BillSheet } from './BillSheet'
 
 export function FarmerBillPage() {
   const { t } = useT()
-  const id = Number(useParams().farmerId)
+  const id = toId(useParams().farmerId)!
   const q = useQuery({ queryKey: ['bill', id], queryFn: () => api.khata.bill(id) })
   return (
     <div className="mx-auto max-w-4xl">

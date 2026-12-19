@@ -11,13 +11,13 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useT } from '@/i18n/I18nProvider'
-import { cn } from '@/lib/utils'
+import { cn, toId } from '@/lib/utils'
 import { MACHINE_STATUS } from './Machines'
 import { hoursToService } from './fleetUtil'
 
 export function MachineDetail() {
   const { t } = useT()
-  const id = Number(useParams().id)
+  const id = toId(useParams().id)!
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['machine', id], queryFn: () => api.fleet.machine(id) })
   const [note, setNote] = useState('')

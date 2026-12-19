@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Mic, MicOff, Sparkles } from 'lucide-react'
 import { api } from '@/api/api'
@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 const EXAMPLES = ['शिवराम पटेल, कल सुबह 7 बजे रोटावेटर', 'प्रकाश जाट परसों शाम 4 बजे हार्वेस्टर', 'गीता बाई बारिश के बाद बुवाई']
 
 /** Manager speaks the booking in Hindi (or types it) and the form fills itself. */
-export function VoiceBooking({ onApply }: { onApply: (r: VoiceResult) => void }) {
+export function VoiceBooking({ onApply, autoStart = false }: { onApply: (r: VoiceResult) => void; autoStart?: boolean }) {
   const { t } = useT()
   const farmers = useQuery({ queryKey: ['farmers-all'], queryFn: () => api.farmers.list() })
   const [text, setText] = useState('')
@@ -20,6 +20,16 @@ export function VoiceBooking({ onApply }: { onApply: (r: VoiceResult) => void })
   const [result, setResult] = useState<VoiceResult | null>(null)
   const rec = useRef<ReturnType<typeof getRecognizer>>(null)
   const canListen = typeof window !== 'undefined' && !isBrave() && !!((window as unknown as Record<string, unknown>).SpeechRecognition || (window as unknown as Record<string, unknown>).webkitSpeechRecognition)
+
+  const inputRef = useRef<HTMLInputElement>(null)
+  // Opened from the Today card "Speak a booking": jump straight to the mic
+  useEffect(() => {
+    if (!autoStart) return
+    inputRef.current?.scrollIntoView({ block: 'center' })
+    inputRef.current?.focus()
+    if (canListen) toggleMic()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart])
 
   const understand = (s: string) => {
     if (!s.trim()) return
@@ -56,7 +66,7 @@ export function VoiceBooking({ onApply }: { onApply: (r: VoiceResult) => void })
         <Button type="button" variant={listening ? 'destructive' : 'default'} size="icon" className={cn('shrink-0', listening && 'animate-pulse')} onClick={toggleMic} disabled={!canListen} aria-label={listening ? t('voice.stop') : t('voice.speak')} title={canListen ? undefined : t('voice.noMic')}>
           {listening ? <MicOff /> : <Mic />}
         </Button>
-        <Input className="font-deva" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); understand(text) } }} placeholder={listening ? t('voice.listening') : t('voice.placeholder')} />
+        <Input ref={inputRef} className="font-deva" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); understand(text) } }} placeholder={listening ? t('voice.listening') : t('voice.placeholder')} />
         <Button type="button" variant="outline" onClick={() => understand(text)}>{t('voice.fill')}</Button>
       </div>
       {!canListen && <p className="mt-1.5 text-xs text-amber-700">{isBrave() ? t('voice.brave') : t('voice.noMic')}</p>}

@@ -17,7 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useT } from '@/i18n/I18nProvider'
 import { settleTool, TOOL_DEPOSIT, TOOL_RATE, whatsappLink } from '@/lib/booking'
 import { formatRupees, PHONE_REGEX } from '@/lib/units'
-import { cn } from '@/lib/utils'
+import { cn, toId } from '@/lib/utils'
 import type { SmallTool, ToolRental } from '@/types'
 
 const STATUS: Record<SmallTool['status'], string> = {
@@ -120,7 +120,7 @@ function RentDialog({ open, onOpenChange, tools, preset }: { open: boolean; onOp
   const chosen = preset ? String(preset.id) : toolId
   const lookup = useQuery({ queryKey: ['farmer-phone', phone], queryFn: () => api.farmers.byPhone(phone), enabled: PHONE_REGEX.test(phone) })
   const rent = useMutation({
-    mutationFn: () => api.tools.rent({ toolId: Number(chosen), farmerId: lookup.data!.id, days }),
+    mutationFn: () => api.tools.rent({ toolId: toId(chosen)!, farmerId: lookup.data!.id, days }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['tools'] }); toast.success(t('tools.rented', { name: lookup.data!.name })); onOpenChange(false); setPhone(''); setToolId('') },
     onError: (e) => toast.error(toApiError(e).error),
   })
