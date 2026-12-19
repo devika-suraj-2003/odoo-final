@@ -2,7 +2,7 @@ import { unlink } from "node:fs/promises";
 import path from "node:path";
 import type { MachineType } from "@prisma/client";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { DAY, istDay } from "../src/lib/time";
@@ -188,6 +188,33 @@ it("checks the reading and lists totals", async () => {
   expect((await post("/rain", { districtId: "nope", mm: 5 })).status).toBe(404);
   expect((await get("/rain")).body).toContainEqual({ districtId: ids.district, districtName: tag, mm: 64 });
   expect((await get("/rain/log")).body.filter((r: { districtId: string }) => r.districtId === ids.district)).toHaveLength(1);
+});
+
+it("a new season starts at 0 mm: rain before 1 June counts for neither the total nor the 100 mm", async () => {
+  const { token } = await wait();
+  await prisma.rainReading.deleteMany({ where: { districtId: ids.district } });
+  // Only the clock is faked, so the database connection keeps its real timers.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-06-10T12:00:00+05:30") });
+  try {
+    const bearer = `Bearer ${signToken({ id: ids.manager, role: "MANAGER", name: "Test" })}`;
+    const rain = (date: string, mm: number) =>
+      request(app).post("/api/rain").set("Authorization", bearer).send({ districtId: ids.district, date, mm });
+
+    const oldSeason = await rain("2027-05-20", 90);
+    expect(oldSeason.status).toBe(201);
+    expect(oldSeason.body).toMatchObject({ total: 0, crossed: false, confirmed: [] });
+
+    // 130 mm with the old season, but only 40 since 1 June.
+    const newSeason = await rain("2027-06-05", 40);
+    expect(newSeason.body).toMatchObject({ total: 40, crossed: false, confirmed: [], stillWaiting: [] });
+    const totals = await request(app).get("/api/rain").set("Authorization", bearer);
+    expect(totals.body).toContainEqual({ districtId: ids.district, districtName: tag, mm: 40 });
+
+    const enough = await rain("2027-06-10", 60);
+    expect(enough.body).toMatchObject({ total: 100, crossed: true, confirmed: [token], stillWaiting: [] });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 // ---------- Requests ----------
