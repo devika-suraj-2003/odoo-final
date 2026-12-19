@@ -30,7 +30,8 @@ const farmerBody = z.object({
   groupId: id.nullish(),
 });
 
-const farmerQuery = z.object({ ...paging, villageId: id.optional() });
+// The farmers page and voice booking ask for everyone at once.
+const farmerQuery = z.object({ ...paging, limit: z.coerce.number().int().min(1).max(5000).default(50), villageId: id.optional() });
 farmersRouter.get("/farmers", requireStaff, validate({ query: farmerQuery }), async (req, res) => {
   res.json(await farmerService.listFarmers(req.query as unknown as z.infer<typeof farmerQuery>));
 });
