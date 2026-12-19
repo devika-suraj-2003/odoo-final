@@ -5,7 +5,8 @@ import { api } from '@/api/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useT } from '@/i18n/I18nProvider'
-import { getRecognizer, parseVoice, type VoiceResult } from '@/lib/voice'
+import { getRecognizer, isBrave, parseVoice, type VoiceResult } from '@/lib/voice'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
 const EXAMPLES = ['शिवराम पटेल, कल सुबह 7 बजे रोटावेटर', 'प्रकाश जाट परसों शाम 4 बजे हार्वेस्टर', 'गीता बाई बारिश के बाद बुवाई']
@@ -18,7 +19,7 @@ export function VoiceBooking({ onApply }: { onApply: (r: VoiceResult) => void })
   const [listening, setListening] = useState(false)
   const [result, setResult] = useState<VoiceResult | null>(null)
   const rec = useRef<ReturnType<typeof getRecognizer>>(null)
-  const canListen = typeof window !== 'undefined' && !!((window as unknown as Record<string, unknown>).SpeechRecognition || (window as unknown as Record<string, unknown>).webkitSpeechRecognition)
+  const canListen = typeof window !== 'undefined' && !isBrave() && !!((window as unknown as Record<string, unknown>).SpeechRecognition || (window as unknown as Record<string, unknown>).webkitSpeechRecognition)
 
   const understand = (s: string) => {
     if (!s.trim()) return
@@ -35,6 +36,10 @@ export function VoiceBooking({ onApply }: { onApply: (r: VoiceResult) => void })
     let last = ''
     r.onText((s, final) => { last = s; setText(s); if (final) understand(s) })
     r.onEnd(() => { setListening(false); if (last && !result) understand(last) })
+    r.onError((code) => {
+      setListening(false)
+      toast.error(t(code === 'not-allowed' || code === 'service-not-allowed' ? 'voice.errMic' : code === 'no-speech' ? 'voice.errSilent' : code === 'network' ? 'voice.errNetwork' : 'voice.errOther'))
+    })
     setText('')
     setResult(null)
     setListening(true)
@@ -54,7 +59,7 @@ export function VoiceBooking({ onApply }: { onApply: (r: VoiceResult) => void })
         <Input className="font-deva" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); understand(text) } }} placeholder={listening ? t('voice.listening') : t('voice.placeholder')} />
         <Button type="button" variant="outline" onClick={() => understand(text)}>{t('voice.fill')}</Button>
       </div>
-      {!canListen && <p className="mt-1.5 text-xs text-muted-foreground">{t('voice.noMic')}</p>}
+      {!canListen && <p className="mt-1.5 text-xs text-amber-700">{isBrave() ? t('voice.brave') : t('voice.noMic')}</p>}
       {result ? (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {result.heard.length === 0 && <span className="text-sm text-amber-700">{t('voice.nothing')}</span>}

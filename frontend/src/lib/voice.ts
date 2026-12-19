@@ -112,8 +112,11 @@ export function parseVoice(text: string, farmers: Farmer[], now = new Date()): V
   return r
 }
 
+/** Brave has the speech API but blocks Google's speech service, so it always fails there. */
+export const isBrave = () => !!(navigator as unknown as { brave?: unknown }).brave
+
 /** Chrome and Edge have speech-to-text; Brave and Firefox usually don't. */
-export function getRecognizer(): { start: () => void; stop: () => void; onText: (cb: (text: string, final: boolean) => void) => void; onEnd: (cb: () => void) => void } | null {
+export function getRecognizer(): { start: () => void; stop: () => void; onText: (cb: (text: string, final: boolean) => void) => void; onEnd: (cb: () => void) => void; onError: (cb: (code: string) => void) => void } | null {
   const W = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec }
   const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition
   if (!Ctor) return null
@@ -132,7 +135,8 @@ export function getRecognizer(): { start: () => void; stop: () => void; onText: 
         cb(text, final)
       }
     },
-    onEnd: (cb) => { rec.onend = cb; rec.onerror = cb },
+    onEnd: (cb) => { rec.onend = cb },
+    onError: (cb) => { rec.onerror = (e) => cb(e?.error ?? 'unknown') },
   }
 }
 
@@ -144,5 +148,5 @@ interface SpeechRec {
   stop: () => void
   onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void
   onend: () => void
-  onerror: () => void
+  onerror: (e: { error?: string }) => void
 }

@@ -640,5 +640,10 @@
   "demand.adviceTitle": "What to do before the rush",
   "demand.allGood": "No day is overbooked. The fleet can handle the next 4 weeks.",
   "demand.adviceLine": "{machine}: overbooked days {days} ({from} to {to})",
-  "demand.adviceDo": "Hire {n} more for these days, or move group bookings to the green days around them."
+  "demand.adviceDo": "Hire {n} more for these days, or move group bookings to the green days around them.",
+  "voice.brave": "Brave blocks speech-to-text, so the mic is off here. Open this page in Chrome or Edge to speak, or type the sentence below.",
+  "voice.errMic": "Mic permission is blocked. Click the lock icon next to the address, allow Microphone, and try again.",
+  "voice.errSilent": "Didn't hear anything. Click the mic and speak right away.",
+  "voice.errNetwork": "Speech service unreachable. Check internet, or use Chrome or Edge.",
+  "voice.errOther": "Mic stopped. Try again, or type the sentence."
 }
