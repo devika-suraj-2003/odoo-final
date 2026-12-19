@@ -396,7 +396,7 @@ export const api = {
       if (input.confirmedBy === 'OTP' && input.otp !== '1234') return Promise.reject({ error: 'Wrong code. Ask the farmer to read it again.', details: { otp: 'wrong' } })
       const b = mock.bookings.find((x) => x.id === id)!
       Object.assign(b, { status: 'DONE', finishedAt: new Date().toISOString(), endPhoto: input.photo, actualQty: input.actualQty, confirmedBy: input.confirmedBy })
-      mock.ledger.push({ id: Date.now(), farmerId: b.farmerId, date: b.finishedAt!, kind: 'JOB', text: `${b.machineName}, ${input.actualQty} ${b.unit === 'HOUR' ? 'hours' : 'acres'}`, amount: Math.round(input.actualQty * b.rate), bookingToken: b.token, photos: [b.startPhoto, b.endPhoto].filter(Boolean) as string[] })
+      mock.ledger.push({ id: Date.now(), farmerId: b.farmerId, date: b.finishedAt!, kind: 'CHARGE', text: `${b.machineName}, ${input.actualQty} ${b.unit === 'HOUR' ? 'hours' : 'acres'}`, amount: Math.round(input.actualQty * b.rate), bookingToken: b.token, photos: [b.startPhoto, b.endPhoto].filter(Boolean) as string[] })
       return wait({ booking: joinJob(b), amount: Math.round(input.actualQty * b.rate) })
     },
     diesel: (input: { machineId: number; litres: number; amount: number; engineHours: number; photo: string }): Promise<{ expectedLitres: number; flagged: boolean }> => {
@@ -476,7 +476,7 @@ export const api = {
       if (!USE_MOCK) return post('/tools/rentals', input)
       const tool = mock.tools.find((t) => t.id === input.toolId)!
       if (tool.status !== 'IN_STORE') return Promise.reject({ error: `${tool.name} is not in the store` })
-      tool.status = 'RENTED'
+      tool.status = 'OUT'
       const now = new Date()
       const r: ToolRental = { id: Date.now(), toolId: input.toolId, farmerId: input.farmerId, outAt: now.toISOString(), dueAt: new Date(now.getTime() + input.days * 86_400_000).toISOString(), deposit: TOOL_DEPOSIT }
       mock.rentals.push(r)
@@ -490,9 +490,9 @@ export const api = {
       const s = settleTool(r.outAt, r.dueAt, now, input.damage)
       Object.assign(r, { returnedAt: now.toISOString(), damage: s.damage, damageNote: input.damageNote })
       const tool = mock.tools.find((t) => t.id === r.toolId)!
-      tool.status = s.damage > 0 ? 'REPAIR' : 'IN_STORE'
+      tool.status = s.damage > 0 ? 'DAMAGED' : 'IN_STORE'
       const add = (kind: LedgerEntry['kind'], text: string, amount: number) => amount > 0 && mock.ledger.push({ id: Date.now() + Math.random(), farmerId: r.farmerId, date: now.toISOString(), kind, text, amount })
-      add('TOOL_RENT', `${tool.name}, ${s.rentDays} days x ₹300`, s.rent)
+      add('CHARGE', `${tool.name}, ${s.rentDays} days x ₹300`, s.rent)
       add('LATE_FEE', `${tool.name} returned ${s.lateDays} days late`, s.lateFee)
       add('DAMAGE', `${tool.name} damage above deposit`, s.extraDamage)
       return wait(s)

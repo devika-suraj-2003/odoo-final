@@ -118,7 +118,7 @@ function PayDialog({ open, onOpenChange, bill }: { open: boolean; onOpenChange: 
             </div>
           </FormField>
           <div className="grid grid-cols-3 gap-2">
-            {(['CASH', 'UPI', 'CHEQUE'] as PayMethod[]).map((m) => (
+            {(['CASH', 'UPI', 'AFTER_MANDI'] as PayMethod[]).map((m) => (
               <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)} className={cn('rounded-lg border py-2.5 text-sm', method === m ? 'border-primary bg-accent font-medium' : 'hover:bg-muted/50')}>{t(`pay.${m}`)}</button>
             ))}
           </div>

@@ -52,7 +52,7 @@ Base URL: `VITE_API_URL` (default `http://localhost:4000/api`). Set `VITE_USE_MO
 | GET | /op/jobs/:id | | `Booking` |
 | POST | /op/jobs/:id/start | `{ photo }` (data URL) | `Booking` |
 | POST | /op/jobs/:id/stuck | `{ minutes, reason }` | `Booking` |
-| POST | /op/jobs/:id/finish | `{ photo, actualQty, confirmedBy: 'OTP'\|'ON_SCREEN', otp? }` (adds JOB line to khata) | `{ booking, amount }` |
+| POST | /op/jobs/:id/finish | `{ photo, actualQty, confirmedBy: 'OTP'\|'ON_SCREEN', otp? }` (adds CHARGE line to khata) | `{ booking, amount }` |
 | POST | /op/diesel | `{ machineId, litres, amount, engineHours, photo }` | `{ expectedLitres, flagged }` |
 | GET | /op/pay | | `PayWeek` |
 | POST | /op/breakdown | `{ machineId, partId, note, photo }` | `{ part?, inStock, mechanicName, affectedTokens }` |

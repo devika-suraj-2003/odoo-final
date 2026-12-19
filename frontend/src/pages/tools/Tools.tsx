@@ -22,8 +22,8 @@ import type { SmallTool, ToolRental } from '@/types'
 
 const STATUS: Record<SmallTool['status'], string> = {
   IN_STORE: 'bg-green-50 text-green-700',
-  RENTED: 'bg-sky-50 text-sky-700',
-  REPAIR: 'bg-red-50 text-red-700',
+  OUT: 'bg-sky-50 text-sky-700',
+  DAMAGED: 'bg-red-50 text-red-700',
 }
 
 export function Tools({ overdueOnly = false }: { overdueOnly?: boolean }) {
@@ -54,7 +54,7 @@ export function Tools({ overdueOnly = false }: { overdueOnly?: boolean }) {
                     className="flex flex-col items-start gap-2 rounded-xl border bg-card p-4 text-left transition-colors enabled:hover:border-primary disabled:cursor-default">
                     <span className="flex w-full items-center justify-between gap-2">
                       <span className="text-sm font-medium">{tool.name}</span>
-                      {tool.status === 'REPAIR' && <Wrench className="size-4 text-red-600" />}
+                      {tool.status === 'DAMAGED' && <Wrench className="size-4 text-red-600" />}
                     </span>
                     <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATUS[tool.status])}>{t(`tools.status.${tool.status}`)}</span>
                   </button>

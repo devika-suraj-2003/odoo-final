@@ -193,8 +193,8 @@ export interface PayWeek {
   payDay: string
 }
 
-export type LedgerKind = 'JOB' | 'PAYMENT' | 'TOOL_RENT' | 'LATE_FEE' | 'DAMAGE'
-export type PayMethod = 'CASH' | 'UPI' | 'CHEQUE'
+export type LedgerKind = 'CHARGE' | 'PAYMENT' | 'DEPOSIT' | 'REFUND' | 'DAMAGE' | 'LATE_FEE'
+export type PayMethod = 'CASH' | 'UPI' | 'AFTER_MANDI'
 
 /** One line of a farmer's khata. amount > 0 = farmer owes, amount < 0 = farmer paid. */
 export interface LedgerEntry {
@@ -227,7 +227,7 @@ export interface FarmerBill {
 export interface SmallTool {
   id: number
   name: string
-  status: 'IN_STORE' | 'RENTED' | 'REPAIR'
+  status: 'IN_STORE' | 'OUT' | 'DAMAGED'
 }
 
 export interface ToolRental {
