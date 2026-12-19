@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { addDays, format } from 'date-fns'
 import { toast } from 'sonner'
@@ -20,6 +20,8 @@ import { cn } from '@/lib/utils'
 import { STANDARD_RATES, type Farmer, type Field, type MachineType } from '@/types'
 import { AddFarmerDialog } from '@/pages/farmers/AddFarmerDialog'
 import { BookingDoneDialog } from './BookingDoneDialog'
+import { VoiceBooking } from './VoiceBooking'
+import type { VoiceResult } from '@/lib/voice'
 
 const TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
 type Line = { farmer: Farmer; field: Field }
@@ -127,6 +129,24 @@ export function NewBooking() {
     create.mutate()
   }
 
+  // Voice booking fills the form; fields, machine and operator are picked once the data arrives.
+  const voicePending = useRef(false)
+  const applyVoice = (r: VoiceResult) => {
+    if (r.phone) { setPhone(r.phone); setPicked(new Set()); setWholeGroup(false) }
+    if (r.type) { setType(r.type); setMachineId(''); setTractorId('') }
+    if (r.afterRain) setWhen('rain')
+    else if (r.date || r.time) { setWhen('time'); if (r.date) setDate(r.date); if (r.time) setTime(r.time) }
+    voicePending.current = true
+  }
+  useEffect(() => {
+    if (!voicePending.current || !farmer || allLines.length === 0) return
+    setPicked(new Set(allLines.filter((l) => l.farmer.id === farmer.id).map((l) => l.field.id)))
+    if (!machineId && ofType[0]) setMachineId(String(ofType[0].id))
+    if (needsTractor && !tractorId && tractors[0]) setTractorId(String(tractors[0].id))
+    if (!operatorId && operators.data?.[0]) setOperatorId(String(operators.data[0].id))
+    voicePending.current = false
+  }, [farmer, allLines, ofType, tractors, needsTractor, machineId, tractorId, operatorId, operators.data])
+
   const toggle = (id: number) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const reset = () => { setDone(null); setPicked(new Set()); setPhone(''); setQtyEdit({}); setWholeGroup(false); setMachineId(''); setTractorId(''); setOverride(false); setReason(''); setCustomRate('') }
 
@@ -135,6 +155,8 @@ export function NewBooking() {
       <PageHeader title={t('nav.newBooking')} description={t('nb.hint')} />
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
+          <VoiceBooking onApply={applyVoice} />
+
           {/* 1. Farmer */}
           <Step n={1} title={t('nb.farmer')}>
             <div className="relative max-w-sm">

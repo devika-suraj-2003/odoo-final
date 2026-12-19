@@ -17,6 +17,7 @@ import { useT } from '@/i18n/I18nProvider'
 import { formatRupees } from '@/lib/units'
 import { cn } from '@/lib/utils'
 import type { Booking } from '@/types'
+import { useOutbox } from '@/lib/outbox'
 
 const STUCK_REASONS = ['fieldWet', 'farmerAway', 'roadBlocked', 'waitingDiesel'] as const
 
@@ -44,6 +45,7 @@ function Job({ job }: { job: Booking }) {
   const [stuckOpen, setStuckOpen] = useState(false)
   const [screenConfirm, setScreenConfirm] = useState(false)
   const [result, setResult] = useState<number | null>(null)
+  const { offline } = useOutbox()
   const [, tick] = useState(0)
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(i) }, [])
 
@@ -71,7 +73,7 @@ function Job({ job }: { job: Booking }) {
           <CheckCircle2 className="mx-auto size-12" />
           <div className="mt-2 text-xl font-semibold">{t('op.doneTitle')}</div>
           <div className="mt-1 text-3xl font-bold">{formatRupees(result ?? Math.round((job.actualQty ?? job.estQty) * job.rate))}</div>
-          <div className="mt-1 text-sm opacity-90">{t('op.billSent', { name: job.farmerName ?? '' })}</div>
+          <div className="mt-1 text-sm opacity-90">{offline ? t('offline.billLater', { name: job.farmerName ?? '' }) : t('op.billSent', { name: job.farmerName ?? '' })}</div>
         </div>
         <Trail job={job} />
         <Button size="xl" className="w-full" asChild><Link to="/op/jobs">{t('op.nextJob')}</Link></Button>
@@ -120,16 +122,23 @@ function Job({ job }: { job: Booking }) {
           </div>
           <PhotoInput value={endPhoto} onChange={setEndPhoto} label={t('op.endPhoto')} error={errors.endPhoto} />
 
-          <div className="rounded-xl border bg-card p-4">
-            <Label htmlFor="op-otp" className="mb-1 block">{t('op.otpLabel')}</Label>
-            <p className="mb-2 text-xs text-muted-foreground">{t('op.otpHint')}</p>
-            <Input id="op-otp" inputMode="numeric" maxLength={4} className="h-12 text-center font-mono text-2xl tracking-[0.5em]" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} aria-invalid={!!errors.otp} placeholder="••••" />
-            {errors.otp && <p className="mt-1 text-sm text-destructive">{errors.otp}</p>}
-            <Button size="xl" className="mt-3 w-full" disabled={finish.isPending} onClick={() => { if (!checkFinish()) return; if (otp.length !== 4) return setErrors({ otp: t('op.errOtp') }); finish.mutate('OTP') }}>
-              {finish.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} {t('op.finish')}
-            </Button>
-            <button type="button" className="mt-3 w-full text-center text-sm text-primary underline" onClick={() => { if (checkFinish()) setScreenConfirm(true) }}>{t('op.noSignal')}</button>
-          </div>
+          {offline ? (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+              <p className="mb-3 text-sm text-amber-950">{t('offline.finishHint')}</p>
+              <Button size="xl" className="w-full" onClick={() => { if (checkFinish()) setScreenConfirm(true) }}><CheckCircle2 /> {t('op.finish')}</Button>
+            </div>
+          ) : (
+            <div className="rounded-xl border bg-card p-4">
+              <Label htmlFor="op-otp" className="mb-1 block">{t('op.otpLabel')}</Label>
+              <p className="mb-2 text-xs text-muted-foreground">{t('op.otpHint')}</p>
+              <Input id="op-otp" inputMode="numeric" maxLength={4} className="h-12 text-center font-mono text-2xl tracking-[0.5em]" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} aria-invalid={!!errors.otp} placeholder="••••" />
+              {errors.otp && <p className="mt-1 text-sm text-destructive">{errors.otp}</p>}
+              <Button size="xl" className="mt-3 w-full" disabled={finish.isPending} onClick={() => { if (!checkFinish()) return; if (otp.length !== 4) return setErrors({ otp: t('op.errOtp') }); finish.mutate('OTP') }}>
+                {finish.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} {t('op.finish')}
+              </Button>
+              <button type="button" className="mt-3 w-full text-center text-sm text-primary underline" onClick={() => { if (checkFinish()) setScreenConfirm(true) }}>{t('op.noSignal')}</button>
+            </div>
+          )}
         </div>
       )}
 

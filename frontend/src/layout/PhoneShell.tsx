@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthContext'
 import { useT } from '@/i18n/I18nProvider'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { OfflineBar } from '@/components/OfflineBar'
 
 /** Operator layout: max 420px wide, big touch targets, bottom tab bar. */
 export function PhoneShell() {
@@ -30,6 +31,7 @@ export function PhoneShell() {
             </Button>
           </div>
         </header>
+        <OfflineBar />
         <main className="flex-1 p-4">
           <Outlet />
         </main>

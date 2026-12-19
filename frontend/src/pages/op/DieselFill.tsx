@@ -41,7 +41,13 @@ export function DieselFill() {
   if (save.data)
     return (
       <div className="space-y-4">
-        {save.data.flagged ? (
+        {save.data.queued ? (
+          <div className="rounded-xl bg-amber-50 p-5 text-amber-900">
+            <CheckCircle2 className="size-8" />
+            <div className="mt-2 text-lg font-semibold">{t('offline.dieselSaved')}</div>
+            <p className="mt-1 text-sm">{t('offline.dieselLater')}</p>
+          </div>
+        ) : save.data.flagged ? (
           <div className="rounded-xl bg-amber-50 p-5 text-amber-900">
             <AlertTriangle className="size-8" />
             <div className="mt-2 text-lg font-semibold">{t('diesel.flagTitle')}</div>

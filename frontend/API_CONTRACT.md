@@ -102,3 +102,18 @@ Base URL: `VITE_API_URL` (default `http://localhost:4000/api`). Set `VITE_USE_MO
 | POST | /messages/:id/resend | | `SentMessage` |
 | GET | /settings | | `Settings` |
 | POST | /settings | `Settings` | `Settings` |
+
+## Added 19 Dec (new features)
+
+**Offline mode (operator phone).** With no signal, the phone saves start, stuck, finish and diesel and sends them later in order. Each of these bodies now has an optional `at` (ISO time it really happened). If `at` is present, use it instead of the server time for `startedAt`, stuck `at`, `finishedAt` and the diesel fill time.
+
+| Method | Path | Body change |
+|---|---|---|
+| POST | /op/jobs/:id/start | `{ photo, at? }` |
+| POST | /op/jobs/:id/stuck | `{ minutes, reason, at? }` |
+| POST | /op/jobs/:id/finish | `{ photo, actualQty, confirmedBy, otp?, at? }`. Offline finishes always come with `confirmedBy: 'ON_SCREEN'`. If the job is already DONE, return it again with 200 (the phone may resend). |
+| POST | /op/diesel | `{ machineId, litres, amount, engineHours, photo, at? }` |
+
+**Season demand heatmap (owner).** Built in the browser from `GET /bookings?from=yyyy-MM-dd&to=yyyy-MM-dd&pageSize=1000` (bookings starting in that range, plus all WAITING_RAIN) and `GET /machines`. No new endpoint.
+
+**Hindi voice booking.** Runs only in the browser and fills the normal booking form. No backend change.

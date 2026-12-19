@@ -1,8 +1,8 @@
 // Owner and admin screens: rain, dashboard, finance, payroll, messages, settings, passbook.
 import { addDays, format } from 'date-fns'
-import type { MachineType } from '@/types'
+import type { Booking, Machine, MachineType, Paged } from '@/types'
 import { STANDARD_RATES } from '@/types'
-import { bookingMessage, RAIN_THRESHOLD_MM, TOOL_DEPOSIT } from '@/lib/booking'
+import { bookingMessage, RAIN_THRESHOLD_MM, TOOL_DEPOSIT, workHours } from '@/lib/booking'
 import { get, post, USE_MOCK, wait } from './api'
 import * as mock from './mock/data'
 
@@ -53,7 +53,64 @@ const settings: Settings = {
 
 const villageDistrict = (villageName?: string) => mock.villages.find((v) => v.name === villageName)?.districtId
 
+/** One cell of the demand heatmap: one machine type on one day. */
+export interface DemandCell { date: string; type: MachineType; hours: number; capacity: number; bookings: number; waitingRain: number }
+
+const HOURS_PER_DAY = 10
+const DEMAND_TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
+
+/** Booked hours vs what the fleet can do, per type per day. Rain-waiting bookings count on the first day. */
+function demandFrom(bookings: Booking[], machines: Machine[], days: number): DemandCell[] {
+  const cells: DemandCell[] = []
+  for (let i = 0; i < days; i++) {
+    const date = format(addDays(new Date(), i), 'yyyy-MM-dd')
+    for (const type of DEMAND_TYPES) {
+      const capacity = machines.filter((m) => m.type === type && m.status !== 'BROKEN').length * HOURS_PER_DAY
+      const day = bookings.filter((b) => b.machineType === type && b.status !== 'CANCELLED' && b.start && format(new Date(b.start), 'yyyy-MM-dd') === date)
+      const waiting = i === 0 ? bookings.filter((b) => b.machineType === type && b.status === 'WAITING_RAIN') : []
+      const hours = [...day, ...waiting].reduce((s, b) => s + workHours(b.machineType, b.unit, b.estQty), 0)
+      cells.push({ date, type, hours: Math.round(hours * 10) / 10, capacity, bookings: day.length, waitingRain: waiting.length })
+    }
+  }
+  return cells
+}
+
+// Demo season: a sowing rush for seed drills and rotavators in week 2, a smaller harvest run in week 4.
+function mockSeason(days: number): Booking[] {
+  const out: Booking[] = []
+  let seed = 7
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280)
+  const shape: Record<MachineType, (d: number) => number> = {
+    TRACTOR_ROTAVATOR: (d) => 38 + 46 * Math.exp(-((d - 8) ** 2) / 14),
+    SEED_DRILL: (d) => 12 + 44 * Math.exp(-((d - 10) ** 2) / 8),
+    HARVESTER: (d) => 3 + 10 * Math.exp(-((d - 22) ** 2) / 10),
+    STRAW_REAPER: (d) => 2 + 19 * Math.exp(-((d - 24) ** 2) / 6),
+  }
+  for (let d = 1; d < days; d++) {
+    if (addDays(new Date(), d).getDay() === 0) continue // little work on Sundays
+    for (const type of DEMAND_TYPES) {
+      let hours = shape[type](d) * (0.8 + rnd() * 0.4)
+      while (hours > 0.5) {
+        const qty = Math.min(hours, 2 + Math.round(rnd() * 3))
+        out.push({ id: -out.length - 1, token: 0, machineType: type, unit: 'HOUR', estQty: qty, start: addDays(new Date(), d).toISOString(), status: 'CONFIRMED' } as Booking)
+        hours -= qty
+      }
+    }
+  }
+  return out
+}
+
 export const extra = {
+  /** Season demand heatmap for the owner. Real API: built from GET /bookings?from&to plus /machines. */
+  demand: async (days = 28): Promise<DemandCell[]> => {
+    if (!USE_MOCK) {
+      const from = format(new Date(), 'yyyy-MM-dd')
+      const to = format(addDays(new Date(), days), 'yyyy-MM-dd')
+      const [b, m] = await Promise.all([get<Paged<Booking>>('/bookings', { from, to, pageSize: 1000 }), get<Machine[]>('/machines')])
+      return demandFrom(b.items, m, days)
+    }
+    return wait(demandFrom([...mock.bookings, ...mockSeason(days)], mock.machines, days))
+  },
   rain: {
     log: (): Promise<RainLog[]> => (USE_MOCK ? wait([...rainLog].sort((a, b) => b.at.localeCompare(a.at))) : get('/rain/log')),
     waiting: (): Promise<{ districtId: number; count: number }[]> => {

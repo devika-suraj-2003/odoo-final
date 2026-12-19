@@ -3,6 +3,7 @@
 import axios, { AxiosError } from 'axios'
 import type { BreakdownReport, DieselFill as DieselFillRow, ServiceRecord, ReturnResult, SmallTool, ToolRental, FarmerBill, KhataRow, LedgerEntry, PayMethod, Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
 import * as mock from './mock/data'
+import { addToOutbox, cacheJobs, cachedJobs, isOffline, updateCachedJob, type OutboxItem } from '@/lib/outbox'
 import { settleTool, TOOL_DEPOSIT, bookingMessage, NEEDS_TRACTOR, TRAVEL_MINUTES, workHours } from '@/lib/booking'
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
@@ -183,6 +184,51 @@ function joinJob(b: Booking): Booking {
   const farmer = mock.farmers.find((f) => f.id === b.farmerId)
   const field = mock.fields.find((f) => f.id === b.fieldId)
   return { ...b, farmerPhone: farmer?.phone, fieldName: field?.name, fieldAcres: field?.acres }
+}
+
+/** Operator actions that always talk to the server. api.op wraps these with offline mode. */
+const opDirect = {
+  jobs: (): Promise<Booking[]> => {
+    if (!USE_MOCK) return get('/op/jobs')
+    const me = Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', ''))
+    return wait(mock.bookings.filter((b) => b.operatorId === me && b.start && b.status !== 'CANCELLED').sort((a, b) => a.start!.localeCompare(b.start!)).map(joinJob))
+  },
+  job: (id: number): Promise<Booking> => {
+    if (!USE_MOCK) return get(`/op/jobs/${id}`)
+    const b = mock.bookings.find((x) => x.id === id)
+    return b ? wait(joinJob(b)) : Promise.reject({ error: 'Job not found' })
+  },
+  start: (id: number, photo: string, at?: string): Promise<Booking> => {
+    if (!USE_MOCK) return post(`/op/jobs/${id}/start`, { photo, at })
+    const b = mock.bookings.find((x) => x.id === id)!
+    Object.assign(b, { status: 'IN_PROGRESS', startedAt: at ?? new Date().toISOString(), startPhoto: photo })
+    return wait(joinJob(b))
+  },
+  stuck: (id: number, minutes: number, reason: string, at?: string): Promise<Booking> => {
+    if (!USE_MOCK) return post(`/op/jobs/${id}/stuck`, { minutes, reason, at })
+    const b = mock.bookings.find((x) => x.id === id)!
+    b.stuck = [...(b.stuck ?? []), { minutes, reason, at: at ?? new Date().toISOString() }]
+    return wait(joinJob(b))
+  },
+  finish: (id: number, input: { photo: string; actualQty: number; confirmedBy: 'OTP' | 'ON_SCREEN'; otp?: string }, at?: string): Promise<{ booking: Booking; amount: number }> => {
+    if (!USE_MOCK) return post(`/op/jobs/${id}/finish`, { ...input, at })
+    if (input.confirmedBy === 'OTP' && input.otp !== '1234') return Promise.reject({ error: 'Wrong code. Ask the farmer to read it again.', details: { otp: 'wrong' }, status: 400 })
+    const b = mock.bookings.find((x) => x.id === id)!
+    if (b.status === 'DONE') return wait({ booking: joinJob(b), amount: Math.round((b.actualQty ?? input.actualQty) * b.rate) })
+    Object.assign(b, { status: 'DONE', finishedAt: at ?? new Date().toISOString(), endPhoto: input.photo, actualQty: input.actualQty, confirmedBy: input.confirmedBy })
+    mock.ledger.push({ id: Date.now(), farmerId: b.farmerId, date: b.finishedAt!, kind: 'CHARGE', text: `${b.machineName}, ${input.actualQty} ${b.unit === 'HOUR' ? 'hours' : 'acres'}`, amount: Math.round(input.actualQty * b.rate), bookingToken: b.token, photos: [b.startPhoto, b.endPhoto].filter(Boolean) as string[] })
+    return wait({ booking: joinJob(b), amount: Math.round(input.actualQty * b.rate) })
+  },
+  diesel: (input: { machineId: number; litres: number; amount: number; engineHours: number; photo: string }, at?: string): Promise<{ expectedLitres: number; flagged: boolean }> => {
+    if (!USE_MOCK) return post('/op/diesel', { ...input, at })
+    const m = mock.machines.find((x) => x.id === input.machineId)
+    const hoursSinceFill = 6
+    const expectedLitres = Math.round(hoursSinceFill * (m?.expectedLitresPerHour ?? 4.5))
+    const flagged = input.litres > expectedLitres * 1.2
+    const me = mock.users.find((u) => u.id === Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', '')))
+    mock.dieselFills.unshift({ id: Date.now(), machineId: input.machineId, operatorName: me?.name ?? 'Operator', at: at ?? new Date().toISOString(), litres: input.litres, amount: input.amount, hoursWorked: hoursSinceFill, expectedLitres, flagged })
+    return wait({ expectedLitres, flagged })
+  },
 }
 
 export const api = {
@@ -368,46 +414,60 @@ export const api = {
 
   /** Screens for the operator's phone. All scoped to the signed-in operator. */
   op: {
-    jobs: (): Promise<Booking[]> => {
-      if (!USE_MOCK) return get('/op/jobs')
-      const me = Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', ''))
-      return wait(mock.bookings.filter((b) => b.operatorId === me && b.start && b.status !== 'CANCELLED').sort((a, b) => a.start!.localeCompare(b.start!)).map(joinJob))
+    // Offline mode: with no signal, the job list comes from the phone's saved copy and
+    // start / stuck / finish / diesel are saved in the outbox with their real time (lib/outbox.ts).
+    jobs: async (): Promise<Booking[]> => {
+      const mine = () => { const me = Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', '')); return cachedJobs().filter((b) => !USE_MOCK || b.operatorId === me).sort((a, b) => a.start!.localeCompare(b.start!)) }
+      if (isOffline()) return wait(mine(), 150)
+      const jobs = await opDirect.jobs()
+      cacheJobs(jobs)
+      return jobs
     },
-    job: (id: number): Promise<Booking> => {
-      if (!USE_MOCK) return get(`/op/jobs/${id}`)
-      const b = mock.bookings.find((x) => x.id === id)
-      return b ? wait(joinJob(b)) : Promise.reject({ error: 'Job not found' })
+    job: async (id: number): Promise<Booking> => {
+      if (isOffline()) {
+        const saved = cachedJobs().find((j) => j.id === id)
+        return saved ? wait(saved, 150) : Promise.reject({ error: 'No signal, and this job is not saved on the phone yet.' })
+      }
+      const job = await opDirect.job(id)
+      cacheJobs([job])
+      return job
     },
     start: (id: number, photo: string): Promise<Booking> => {
-      if (!USE_MOCK) return post(`/op/jobs/${id}/start`, { photo })
-      const b = mock.bookings.find((x) => x.id === id)!
-      Object.assign(b, { status: 'IN_PROGRESS', startedAt: new Date().toISOString(), startPhoto: photo })
-      return wait(joinJob(b))
+      if (!isOffline()) return opDirect.start(id, photo)
+      const at = new Date().toISOString()
+      const job = updateCachedJob(id, { status: 'IN_PROGRESS', startedAt: at, startPhoto: photo })
+      addToOutbox({ kind: 'start', jobId: id, label: `#${job?.token ?? id} started`, body: { photo }, at })
+      return wait(job!, 150)
     },
     stuck: (id: number, minutes: number, reason: string): Promise<Booking> => {
-      if (!USE_MOCK) return post(`/op/jobs/${id}/stuck`, { minutes, reason })
-      const b = mock.bookings.find((x) => x.id === id)!
-      b.stuck = [...(b.stuck ?? []), { minutes, reason, at: new Date().toISOString() }]
-      return wait(joinJob(b))
+      if (!isOffline()) return opDirect.stuck(id, minutes, reason)
+      const at = new Date().toISOString()
+      const old = cachedJobs().find((j) => j.id === id)
+      const job = updateCachedJob(id, { stuck: [...(old?.stuck ?? []), { minutes, reason, at }] })
+      addToOutbox({ kind: 'stuck', jobId: id, label: `#${job?.token ?? id} stuck ${minutes} min`, body: { minutes, reason }, at })
+      return wait(job!, 150)
     },
     /** Farmer confirms with the SMS code, or by tapping yes on the operator's phone when there is no signal. */
     finish: (id: number, input: { photo: string; actualQty: number; confirmedBy: 'OTP' | 'ON_SCREEN'; otp?: string }): Promise<{ booking: Booking; amount: number }> => {
-      if (!USE_MOCK) return post(`/op/jobs/${id}/finish`, input)
-      if (input.confirmedBy === 'OTP' && input.otp !== '1234') return Promise.reject({ error: 'Wrong code. Ask the farmer to read it again.', details: { otp: 'wrong' } })
-      const b = mock.bookings.find((x) => x.id === id)!
-      Object.assign(b, { status: 'DONE', finishedAt: new Date().toISOString(), endPhoto: input.photo, actualQty: input.actualQty, confirmedBy: input.confirmedBy })
-      mock.ledger.push({ id: Date.now(), farmerId: b.farmerId, date: b.finishedAt!, kind: 'CHARGE', text: `${b.machineName}, ${input.actualQty} ${b.unit === 'HOUR' ? 'hours' : 'acres'}`, amount: Math.round(input.actualQty * b.rate), bookingToken: b.token, photos: [b.startPhoto, b.endPhoto].filter(Boolean) as string[] })
-      return wait({ booking: joinJob(b), amount: Math.round(input.actualQty * b.rate) })
+      if (!isOffline()) return opDirect.finish(id, input)
+      const at = new Date().toISOString()
+      const job = updateCachedJob(id, { status: 'DONE', finishedAt: at, endPhoto: input.photo, actualQty: input.actualQty, confirmedBy: 'ON_SCREEN' })!
+      addToOutbox({ kind: 'finish', jobId: id, label: `#${job.token} finished`, body: { ...input, confirmedBy: 'ON_SCREEN', otp: undefined }, at })
+      return wait({ booking: job, amount: Math.round(input.actualQty * job.rate) }, 150)
     },
-    diesel: (input: { machineId: number; litres: number; amount: number; engineHours: number; photo: string }): Promise<{ expectedLitres: number; flagged: boolean }> => {
-      if (!USE_MOCK) return post('/op/diesel', input)
-      const m = mock.machines.find((x) => x.id === input.machineId)
-      const hoursSinceFill = 6
-      const expectedLitres = Math.round(hoursSinceFill * (m?.expectedLitresPerHour ?? 4.5))
-      const flagged = input.litres > expectedLitres * 1.2
-      const me = mock.users.find((u) => u.id === Number(localStorage.getItem(TOKEN_KEY)?.replace('mock-', '')))
-      mock.dieselFills.unshift({ id: Date.now(), machineId: input.machineId, operatorName: me?.name ?? 'Operator', at: new Date().toISOString(), litres: input.litres, amount: input.amount, hoursWorked: hoursSinceFill, expectedLitres, flagged })
-      return wait({ expectedLitres, flagged })
+    diesel: (input: { machineId: number; litres: number; amount: number; engineHours: number; photo: string }): Promise<{ expectedLitres: number; flagged: boolean; queued?: boolean }> => {
+      if (!isOffline()) return opDirect.diesel(input)
+      addToOutbox({ kind: 'diesel', label: `Diesel ${input.litres} L`, body: input })
+      return wait({ expectedLitres: 0, flagged: false, queued: true }, 150)
+    },
+    /** Sends one saved offline action. `at` is when it really happened. */
+    sendSaved: (item: OutboxItem): Promise<unknown> => {
+      const b = item.body as never
+      const at = item.at
+      if (item.kind === 'start') return opDirect.start(item.jobId!, (b as { photo: string }).photo, at)
+      if (item.kind === 'stuck') { const x = b as { minutes: number; reason: string }; return opDirect.stuck(item.jobId!, x.minutes, x.reason, at) }
+      if (item.kind === 'finish') return opDirect.finish(item.jobId!, b, at)
+      return opDirect.diesel(b, at)
     },
     pay: (): Promise<PayWeek> => {
       if (!USE_MOCK) return get('/op/pay')

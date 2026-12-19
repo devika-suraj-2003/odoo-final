@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Mukta:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -84,11 +84,12 @@
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
-  --font-sans: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Figtree", "Mukta", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Mukta", ui-sans-serif, system-ui, sans-serif;
   --color-brand: var(--brand);
   --color-brand-dark: var(--brand-dark);
-  --font-hand: "Kalam", "Noto Sans Devanagari", cursive;
-  --font-deva: "Noto Sans Devanagari", sans-serif;
+  --font-hand: "Kalam", "Mukta", cursive;
+  --font-deva: "Mukta", sans-serif;
   --color-soil: var(--soil);
   --color-wheat: var(--wheat);
   --color-soybean: var(--soybean);
@@ -101,6 +102,8 @@
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground antialiased; }
   .big-text { font-size: 112.5%; }
+  /* Headings get a bolder display face; body text stays easy to read */
+  h1, h2, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
 }
 
 /* Login brand panel: deep green with a faint dot grid */
