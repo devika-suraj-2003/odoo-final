@@ -63,18 +63,23 @@ async function bookedHours({ start, end }: Period) {
   return hours;
 }
 
+/** Machine use looks at the last 7 days, so quiet early-season weeks do not drag it to zero. */
+const USE_DAYS = 7;
+
 /** A job's income and pay go to the machine that did the work, not to the tractor that pulled it. */
 async function machineNumbers(period: Period, charges: Charges) {
+  const useStart = Math.max(period.start.getTime(), period.end.getTime() - USE_DAYS * DAY);
+  const useWindow = { start: new Date(useStart), end: period.end };
   const [machines, fills, jobs, booked] = await Promise.all([
     prisma.machine.findMany({ orderBy: { name: "asc" } }),
     prisma.dieselLog.groupBy({
       by: ["machineId"], where: { at: { gte: period.start, lt: period.end } }, _sum: { amount: true },
     }),
     workedJobs(period),
-    bookedHours(period),
+    bookedHours(useWindow),
   ]);
   const days = (period.end.getTime() - period.start.getTime()) / DAY;
-  const available = days * (WORKING_HOURS.close - WORKING_HOURS.open);
+  const available = ((period.end.getTime() - useStart) / DAY) * (WORKING_HOURS.close - WORKING_HOURS.open);
   const pay = (job: (typeof jobs)[number]) => job.hours * job.hourlyPay;
   const rows = machines.map(({ id, name, type, purchasePrice }) => {
     const hours = booked.get(id) ?? 0;
@@ -95,6 +100,8 @@ async function machineNumbers(period: Period, charges: Charges) {
 }
 type Numbers = Awaited<ReturnType<typeof machineNumbers>>;
 
+const MAX_PAYBACK_DAYS = 365;
+
 /** Farmers turned away because no machine was free, and how fast one more machine would pay for itself. */
 async function lostDemandOf(period: Period, charges: Charges, { rows, days }: Numbers) {
   const requests = await prisma.request.findMany({
@@ -112,7 +119,9 @@ async function lostDemandOf(period: Period, charges: Charges, { rows, days }: Nu
       const purchasePrice = Math.max(0, ...machines.map((m) => m.purchasePrice ?? 0)) || null;
       const profit = machines.length ? total(machines, (m) => m.income - m.cost) / machines.length : 0;
       const perDay = (amount + profit) / days;
-      const paybackDays = purchasePrice && perDay > 0 ? Math.ceil(purchasePrice / perDay) : null;
+      const payback = purchasePrice && perDay > 0 ? Math.ceil(purchasePrice / perDay) : null;
+      // Past a year it is not a useful promise, so the card leaves the line out.
+      const paybackDays = payback !== null && payback <= MAX_PAYBACK_DAYS ? payback : null;
       return { type, farmers, avgJobValue, amount, purchasePrice, paybackDays };
     })
     .sort((a, b) => b.farmers - a.farmers);

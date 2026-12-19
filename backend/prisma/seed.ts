@@ -385,7 +385,8 @@ async function main() {
           : null;
         const date = season === "KHARIF"
           ? new Date(Date.UTC(2026, 6, 10 + machineTypes.indexOf(machineType) * 3 + token, 1, 0))
-          : new Date(Date.UTC(2026, 1, 5 + machineTypes.indexOf(machineType) * 3 + token, 1, 0));
+          // Rabi jobs fall in the current season, 2 to 29 days ago, so the owner dashboard and khata ages look real.
+          : new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() - (32 - machineTypes.indexOf(machineType) * 8 - token * 3), 1, 0));
         const qty = machineType === "TRACTOR_ROTAVATOR" ? 2.5 : field.acres;
         const durationHours = machineType === "TRACTOR_ROTAVATOR" ? qty : Math.max(1, qty * 0.75);
         const end = new Date(date.getTime() + durationHours * 3_600_000);
@@ -409,6 +410,55 @@ async function main() {
         });
       }
     }
+  }
+
+  // A busy last week, so "Machine use" and the revenue chart show a working fleet.
+  // Tractors do rotavator work in the morning and pull a seed drill or straw reaper in the afternoon.
+  const BUSY_TOKEN = 100;
+  const busyIst = new Date(Date.now() + 330 * 60_000);
+  const istAt = (daysBack: number, hour: number, minute = 0) =>
+    new Date(Date.UTC(busyIst.getUTCFullYear(), busyIst.getUTCMonth(), busyIst.getUTCDate() - daysBack, hour, minute) - 330 * 60_000);
+  const rabiFields = fieldSpecs.filter((field) => field.crop === "WHEAT" || field.crop === "OTHER");
+  const workingTractors = machinesByType.get("TRACTOR_ROTAVATOR")!.filter((m) => m.name !== "Tractor 8");
+  const busyTokens = new Map<MachineType, number>();
+  const addBusy = (machineType: MachineType, machine: (typeof machines)[number], tractorId: string | null, daysBack: number, from: [number, number], qty: number) => {
+    const token = BUSY_TOKEN + (busyTokens.get(machineType) ?? 0);
+    busyTokens.set(machineType, token - BUSY_TOKEN + 1);
+    const field = rabiFields[(bookingRows.length * 7) % rabiFields.length];
+    const start = istAt(daysBack, ...from);
+    const hours = machineType === "TRACTOR_ROTAVATOR" ? qty : qty * 0.75;
+    bookingRows.push({
+      id: seedId(`booking:${machineType}:RABI:busy:${token}`),
+      token,
+      season: "RABI",
+      farmerId: field.farmerId,
+      fieldId: field.id,
+      crop: field.crop,
+      machineType,
+      machineId: machine.id,
+      tractorId,
+      operatorId: operators[bookingRows.length % operators.length].id,
+      start,
+      end: new Date(start.getTime() + hours * 3_600_000),
+      unit: machineType === "TRACTOR_ROTAVATOR" ? "HOUR" : "ACRE",
+      rate: rateByType[machineType].RABI,
+      qty,
+      name: machine.name,
+    });
+  };
+  for (let daysBack = 6; daysBack >= 1; daysBack--) {
+    workingTractors.forEach((tractor, i) => {
+      if ((i + daysBack) % 4 !== 0) addBusy("TRACTOR_ROTAVATOR", tractor, null, daysBack, [6, 30], 5);
+    });
+    machinesByType.get("SEED_DRILL")!.forEach((drill, i) => {
+      if ((i + daysBack) % 3 !== 0) addBusy("SEED_DRILL", drill, workingTractors[i % workingTractors.length].id, daysBack, [12, 30], 6);
+    });
+    machinesByType.get("STRAW_REAPER")!.forEach((reaper, i) => {
+      if ((i + daysBack) % 2 === 0) addBusy("STRAW_REAPER", reaper, workingTractors[(5 + i) % workingTractors.length].id, daysBack, [12, 30], 6);
+    });
+    machinesByType.get("HARVESTER")!.filter((m) => m.status === "AVAILABLE").forEach((harvester) => {
+      if (daysBack % 3 !== 0) addBusy("HARVESTER", harvester, null, daysBack, [7, 0], 10);
+    });
   }
 
   const completedJobs = [];
@@ -436,7 +486,7 @@ async function main() {
         createdBy: ownerId,
         createdAt: new Date(booking.start.getTime() - 3 * 86_400_000),
       },
-      update: {},
+      update: { start: booking.start, end: booking.end, createdAt: new Date(booking.start.getTime() - 3 * 86_400_000) },
     });
     if (savedBooking.id !== booking.id) continue;
 
@@ -457,7 +507,7 @@ async function main() {
         confirmedByName: farmerSpecs.find((farmer) => farmerByPhone.get(farmer.phone)?.id === booking.farmerId)?.name,
         confirmedAt: booking.end,
       },
-      update: {},
+      update: { startedAt: booking.start, endedAt: booking.end, confirmedAt: booking.end },
     });
     completedJobs.push({ booking, job });
   }
@@ -492,6 +542,7 @@ async function main() {
     refId?: string;
     dueDate?: Date;
     note: string;
+    createdAt?: Date;
   }[] = completedJobs.map(({ booking, job }) => ({
     id: seedId(`ledger:job-charge:${job.id}`),
     farmerId: booking.farmerId,
@@ -501,6 +552,7 @@ async function main() {
     refId: job.id,
     dueDate: new Date(booking.end.getTime() + 30 * 86_400_000),
     note: `${booking.name}, completed demo job`,
+    createdAt: booking.end,
   }));
   const paymentBooking = completedJobs[0]?.booking;
   const paymentJob = completedJobs[0]?.job;
@@ -514,6 +566,7 @@ async function main() {
       refType: "Job",
       refId: paymentJob.id,
       note: "Part payment; balance remains due.",
+      createdAt: new Date(paymentBooking.end.getTime() + 3 * 86_400_000),
     });
   }
   // One cash payment in full, and one farmer who promised to pay after the mandi sale.
@@ -528,6 +581,7 @@ async function main() {
       refType: "Job",
       refId: cashJob.job.id,
       note: "Paid in cash at the office",
+      createdAt: new Date(cashJob.booking.end.getTime() + 86_400_000),
     });
   }
   const mandiJob = completedJobs[3];
@@ -536,6 +590,24 @@ async function main() {
     const charge = ledgerRows.find((row) => row.id === seedId(`ledger:job-charge:${mandiJob.job.id}`));
     if (charge) Object.assign(charge, { method: "AFTER_MANDI" as const, dueDate: mandiDate });
   }
+
+  // Most of last week's farmers paid on the day, in cash or UPI; the rest owe.
+  completedJobs
+    .filter(({ booking }) => booking.token >= BUSY_TOKEN)
+    .forEach(({ booking, job }, index) => {
+      if (index % 10 >= 7) return;
+      ledgerRows.push({
+        id: seedId(`ledger:job-payment:${job.id}`),
+        farmerId: booking.farmerId,
+        kind: "PAYMENT",
+        amount: Math.round(booking.rate * booking.qty),
+        method: index % 2 ? "CASH" : "UPI",
+        refType: "Job",
+        refId: job.id,
+        note: index % 2 ? "Paid in cash after the job" : "Paid by UPI after the job",
+        createdAt: new Date(booking.end.getTime() + 2 * 3_600_000),
+      });
+    });
 
   const rentalSpecs = tools.slice(0, 4).map((tool, index) => {
     const farmer = persistedFarmers[(index + 40) % persistedFarmers.length];
@@ -561,18 +633,25 @@ async function main() {
   });
   for (const rental of rentalSpecs) {
     ledgerRows.push(
-      { id: seedId(`ledger:rental-deposit:${rental.id}`), farmerId: rental.farmerId, kind: "DEPOSIT", amount: 1000, refType: "ToolRental", refId: rental.id, note: "Tool rental deposit" },
-      { id: seedId(`ledger:rental-charge:${rental.id}`), farmerId: rental.farmerId, kind: "CHARGE", amount: rental.rent, refType: "ToolRental", refId: rental.id, note: "Seven days tool rent" },
-      { id: seedId(`ledger:rental-refund:${rental.id}`), farmerId: rental.farmerId, kind: "REFUND", amount: rental.refund, refType: "ToolRental", refId: rental.id, note: "Deposit refunded" },
+      { id: seedId(`ledger:rental-deposit:${rental.id}`), farmerId: rental.farmerId, kind: "DEPOSIT", amount: 1000, refType: "ToolRental", refId: rental.id, note: "Tool rental deposit", createdAt: rental.outAt },
+      { id: seedId(`ledger:rental-charge:${rental.id}`), farmerId: rental.farmerId, kind: "CHARGE", amount: rental.rent, refType: "ToolRental", refId: rental.id, note: "Seven days tool rent", createdAt: rental.outAt },
+      { id: seedId(`ledger:rental-refund:${rental.id}`), farmerId: rental.farmerId, kind: "REFUND", amount: rental.refund, refType: "ToolRental", refId: rental.id, note: "Deposit refunded", createdAt: rental.inAt },
     );
     if (rental.lateFee > 0) {
-      ledgerRows.push({ id: seedId(`ledger:rental-late:${rental.id}`), farmerId: rental.farmerId, kind: "LATE_FEE", amount: rental.lateFee, refType: "ToolRental", refId: rental.id, note: "Late return fee" });
+      ledgerRows.push({ id: seedId(`ledger:rental-late:${rental.id}`), farmerId: rental.farmerId, kind: "LATE_FEE", amount: rental.lateFee, refType: "ToolRental", refId: rental.id, note: "Late return fee", createdAt: rental.inAt });
     }
     if (rental.damage > 0) {
-      ledgerRows.push({ id: seedId(`ledger:rental-damage:${rental.id}`), farmerId: rental.farmerId, kind: "DAMAGE", amount: rental.damage, refType: "ToolRental", refId: rental.id, note: "Damage withheld from deposit" });
+      ledgerRows.push({ id: seedId(`ledger:rental-damage:${rental.id}`), farmerId: rental.farmerId, kind: "DAMAGE", amount: rental.damage, refType: "ToolRental", refId: rental.id, note: "Damage withheld from deposit", createdAt: rental.inAt });
     }
   }
   await prisma.ledgerEntry.createMany({ data: ledgerRows, skipDuplicates: true });
+  // Re-runs move old rows to their real dates too (createMany skips rows that already exist).
+  for (const row of ledgerRows) {
+    await prisma.ledgerEntry.updateMany({ where: { id: row.id }, data: { createdAt: row.createdAt, dueDate: row.dueDate ?? null, method: row.method ?? null } });
+  }
+  for (const { booking, job } of completedJobs) {
+    await prisma.dieselLog.updateMany({ where: { id: seedId(`diesel:${job.id}`) }, data: { at: new Date(booking.end.getTime() - 30 * 60_000) } });
+  }
 
   await prisma.rainReading.createMany({
     data: [
@@ -600,6 +679,26 @@ async function main() {
         lostDemand: true,
         machineType: machineTypes[index],
         createdAt: daysAgo(22 + index),
+      };
+    }),
+    skipDuplicates: true,
+  });
+  // Seed drills were fully booked last week, so a few more farmers were turned away.
+  await prisma.request.createMany({
+    data: [0, 1, 2, 3, 4].map((index) => {
+      const farmer = persistedFarmers[index + 63];
+      return {
+        id: seedId(`request:lost-demand:busy:${index + 1}`),
+        source: index % 2 ? "CALL" : "MISSED_CALL",
+        phone: farmer.phone,
+        farmerId: farmer.id,
+        token: null,
+        note: "Wanted a seed drill for wheat sowing; all drills were booked.",
+        status: "CLOSED",
+        closedReason: "No machine available on the requested date",
+        lostDemand: true,
+        machineType: "SEED_DRILL",
+        createdAt: daysAgo(1 + index),
       };
     }),
     skipDuplicates: true,
@@ -669,6 +768,7 @@ async function main() {
     if (row.kind !== "PAYMENT" && row.dueDate && (!item.oldestDue || row.dueDate < item.oldestDue)) item.oldestDue = row.dueDate;
     owed.set(row.farmerId, item);
   }
+  await prisma.reminder.deleteMany({ where: { id: { in: [...owed.keys()].map((farmerId) => seedId(`reminder:${farmerId}`)) } } });
   const withReminder = new Set((await prisma.reminder.findMany({ select: { farmerId: true } })).map((r) => r.farmerId));
   await prisma.reminder.createMany({
     data: [...owed.entries()]

@@ -521,7 +521,7 @@
   "dash.hint": "The business this month at a glance.",
   "dash.revenue": "Revenue this month",
   "dash.utilisation": "Machine use",
-  "dash.utilHint": "Share of working hours booked",
+  "dash.utilHint": "Share of working hours booked, last 7 days",
   "dash.emi": "EMI this month",
   "dash.lostTitle": "Lost demand",
   "dash.lostBody": "{farmers} farmers turned away for {machine}: {acres} acres, {amount} lost",

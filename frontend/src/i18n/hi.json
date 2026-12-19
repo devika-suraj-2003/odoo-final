@@ -521,7 +521,7 @@
   "dash.hint": "इस महीने का कारोबार एक नज़र में।",
   "dash.revenue": "इस महीने की कमाई",
   "dash.utilisation": "मशीन उपयोग",
-  "dash.utilHint": "काम के घंटों में बुक हिस्सा",
+  "dash.utilHint": "पिछले 7 दिन, काम के घंटों में बुक हिस्सा",
   "dash.emi": "इस महीने EMI",
   "dash.lostTitle": "छूटी माँग",
   "dash.lostBody": "{machine} के लिए {farmers} किसान लौटे: {acres} एकड़, {amount} का नुकसान",
