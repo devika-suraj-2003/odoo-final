@@ -670,5 +670,21 @@
   "act.speak": "Speak a booking",
   "act.speakHint": "Say it in Hindi",
   "act.reqHint": "Calls to return",
-  "act.rainHint": "Log today's rain"
+  "act.rainHint": "Log today's rain",
+  "nb.clashBroken": "{name} is broken or in service right now.",
+  "nb.clashLeave": "{name} is on leave from {from} to {to}.",
+  "nb.noFreeWeek": "Nothing is free in the next 7 days. Pick another machine or operator.",
+  "op.meterStart": "Meter reading now (engine hours)",
+  "op.meterEnd": "Meter reading now (engine hours)",
+  "op.errMeter": "Enter the meter reading",
+  "op.errMeterLow": "Must be more than the start reading ({start})",
+  "op.acresDone": "Acres done",
+  "op.hoursFromMeter": "{hours} hours on the meter",
+  "op.sendCode": "Send code to farmer",
+  "op.codeSent": "Code sent to {name}. Ask them to read it out.",
+  "op.demoCode": "Demo code: {code}",
+  "op.resend": "Change readings",
+  "op.billPreview": "Bill: {amount}",
+  "q.onPhone": "Operator starts it on the phone",
+  "op.trailMeter": "Meter {from} → {to}: {qty} hours (booked {est})"
 }

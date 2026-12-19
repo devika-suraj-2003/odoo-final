@@ -122,6 +122,9 @@ export interface Booking {
   endPhoto?: string | null
   actualQty?: number | null
   confirmedBy?: 'OTP' | 'ON_SCREEN' | null
+  /** engine-hour meter at start and end of the job */
+  meterStart?: number | null
+  meterEnd?: number | null
   stuck?: { minutes: number; reason: string; at: string }[]
   /** joined by the API for lists */
   farmerName?: string

@@ -9,11 +9,12 @@ import { settleTool, TOOL_DEPOSIT, bookingMessage, NEEDS_TRACTOR, TRAVEL_MINUTES
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
 /**
  * Parts of the real API that are ready, while the rest stays on demo data.
- * VITE_LIVE=auth,farmers  -> login and farmers come from Athul's backend, everything else is mock.
+ * VITE_LIVE=auth,farmers,bookings,jobs -> those parts come from Athul's backend, everything else is mock.
  * VITE_USE_MOCK=false     -> everything is live.
  */
 const LIVE = new Set((import.meta.env.VITE_LIVE ?? '').split(',').map((s: string) => s.trim()).filter(Boolean))
-export const live = (part: 'auth' | 'farmers') => !USE_MOCK || LIVE.has(part)
+export type LivePart = 'auth' | 'farmers' | 'bookings' | 'jobs'
+export const live = (part: LivePart) => !USE_MOCK || LIVE.has(part)
 export const SIGNUP_OPEN = !live('auth')
 const MOCK_ID_KEY = 'dharti.mockId'
 /** The signed-in user's id in the demo data. With live login, the demo user with the same phone. */
@@ -41,6 +42,37 @@ export function toApiError(err: unknown): ApiError & { status?: number } {
   }
   if (err && typeof err === 'object' && 'error' in err) return err as ApiError
   return { error: String(err) }
+}
+
+/** Athul's Booking (and OpJob) in the shape the screens use. API.md "Response fields". */
+type ApiJob = { startMeter?: number; startMeterPhoto?: string | null; startedAt?: string | null; endMeter?: number | null; endedAt?: string | null; acresDone?: number | null; photoUrl?: string | null; confirmMethod?: 'OTP' | 'ON_SCREEN' | null; stuckMinutes?: number; stuckReason?: string | null; stuckStartedAt?: string | null }
+type ApiBooking = Booking & { tractorName?: string | null; job?: ApiJob | null }
+export function fromApiBooking(raw: ApiBooking): Booking {
+  const { job, tractorName, ...b } = raw
+  return {
+    ...b,
+    machineName: b.machineName ? (tractorName ? `${b.machineName} + ${tractorName}` : b.machineName) : '—',
+    operatorName: b.operatorName ?? '—',
+    startedAt: job?.startedAt ?? null,
+    finishedAt: job?.endedAt ?? null,
+    startPhoto: job?.startMeterPhoto ?? null,
+    endPhoto: job?.photoUrl ?? null,
+    actualQty: job?.acresDone ?? null,
+    confirmedBy: job?.confirmMethod ?? null,
+    meterStart: job?.startMeter ?? null,
+    meterEnd: job?.endMeter ?? null,
+    stuck: job?.stuckMinutes ? [{ minutes: job.stuckMinutes, reason: job.stuckReason ?? '', at: job.startedAt ?? '' }] : [],
+  }
+}
+/** Our booking form in the body POST /bookings and /bookings/check expect. */
+function toApiBookingBody(input: NewBooking) {
+  const { lines, unit: _unit, rate, priceOverrideReason, ...rest } = input
+  return {
+    ...rest,
+    lines: lines.map((l) => ({ farmerId: l.farmerId, fieldId: l.fieldId, estQty: l.qty })),
+    // The server works out the standard or group rate; send ours only when the manager changed it.
+    ...(priceOverrideReason ? { rate, priceOverrideReason } : {}),
+  }
 }
 
 export const wait = <T,>(value: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(structuredClone(value)), ms))
@@ -102,15 +134,18 @@ export interface NewBooking {
   unit: Booking['unit']
   priceOverrideReason?: string | null
   groupId?: Id | null
+  /** the request this booking answers; the backend marks it BOOKED */
+  requestId?: Id | null
 }
 export interface Clash {
-  token: number
-  what: 'machine' | 'tractor' | 'operator'
+  token: number | null
+  /** leave = operator on leave, status = machine BROKEN or in SERVICE */
+  what: 'machine' | 'tractor' | 'operator' | 'leave' | 'status'
   name: string
-  start: string
-  end: string
-  /** earliest start where the whole job fits */
-  nextFree: string
+  start: string | null
+  end: string | null
+  /** earliest start where the whole job fits; null = nothing free in 7 days */
+  nextFree: string | null
 }
 export interface BookingMessage {
   farmerName: string
@@ -158,11 +193,11 @@ function findClash(input: NewBooking): Omit<Clash, 'nextFree'> | null {
 function checkClash(input: NewBooking): Clash | null {
   const first = findClash(input)
   if (!first) return null
-  let tryInput = { ...input, start: addMin(first.end, TRAVEL_MINUTES) }
+  let tryInput = { ...input, start: addMin(first.end!, TRAVEL_MINUTES) }
   for (let i = 0; i < 30; i++) {
     const c = findClash(tryInput)
     if (!c) break
-    tryInput = { ...tryInput, start: addMin(c.end, TRAVEL_MINUTES) }
+    tryInput = { ...tryInput, start: addMin(c.end!, TRAVEL_MINUTES) }
   }
   return { ...first, nextFree: tryInput.start! }
 }
@@ -202,48 +237,65 @@ function joinJob(b: Booking): Booking {
   return { ...b, farmerPhone: farmer?.phone, fieldName: field?.name, fieldAcres: field?.acres }
 }
 
+/** What the operator enters at the end of a job. */
+export interface JobEnd { photo: string; endMeter: number; acresDone: number }
+/** The bill the server works out: a preview after /end, the real one after /confirm. */
+export interface JobBill { booking: Booking; amount: number; billQty?: number; warning?: string | null }
+type ApiBill = Omit<JobBill, 'booking'> & { booking: ApiBooking }
+const billFromApi = (r: ApiBill): JobBill => ({ ...r, booking: fromApiBooking(r.booking) })
+/** Demo only: what the farmer would be billed. HOUR jobs use the meter, ACRE jobs the acres. */
+const mockQty = (b: Booking, e: JobEnd) => (b.unit === 'HOUR' && b.meterStart != null ? Math.max(0, e.endMeter - b.meterStart) : e.acresDone)
+export const MOCK_OTP = '1234'
+
 /** Operator actions that always talk to the server. api.op wraps these with offline mode. */
 const opDirect = {
   jobs: (): Promise<Booking[]> => {
-    if (!USE_MOCK) return get('/op/jobs')
+    if (live('jobs')) return get<ApiBooking[]>('/op/jobs').then((r) => r.map(fromApiBooking))
     const me = mockMeId()
     return wait(mock.bookings.filter((b) => b.operatorId === me && b.start && b.status !== 'CANCELLED').sort((a, b) => a.start!.localeCompare(b.start!)).map(joinJob))
   },
   job: (id: Id): Promise<Booking> => {
-    if (!USE_MOCK) return get(`/op/jobs/${id}`)
+    if (live('jobs')) return get<ApiBooking>(`/op/jobs/${id}`).then(fromApiBooking)
     const b = mock.bookings.find((x) => x.id === id)
     return b ? wait(joinJob(b)) : Promise.reject({ error: 'Job not found' })
   },
-  start: (id: Id, photo: string, at?: string): Promise<Booking> => {
-    if (!USE_MOCK) return post(`/op/jobs/${id}/start`, { photo, at })
+  start: (id: Id, photo: string, meter: number, at?: string): Promise<Booking> => {
+    if (live('jobs')) return post<ApiBooking>(`/op/jobs/${id}/start`, { startMeter: meter, startMeterPhoto: photo, at }).then(fromApiBooking)
     const b = mock.bookings.find((x) => x.id === id)!
-    Object.assign(b, { status: 'IN_PROGRESS', startedAt: at ?? new Date().toISOString(), startPhoto: photo })
+    Object.assign(b, { status: 'IN_PROGRESS', startedAt: at ?? new Date().toISOString(), startPhoto: photo, meterStart: meter })
     return wait(joinJob(b))
   },
-  stuck: (id: Id, minutes: number, reason: string, at?: string): Promise<Booking> => {
-    if (!USE_MOCK) return post(`/op/jobs/${id}/stuck`, { minutes, reason, at })
+  /** The phone asks "how long were you stuck"; the API keeps a start and stop time, so we send both. */
+  stuck: async (id: Id, minutes: number, reason: string, at?: string): Promise<Booking> => {
+    if (live('jobs')) {
+      const stop = at ? new Date(at) : new Date()
+      const begin = new Date(stop.getTime() - minutes * 60_000)
+      await post(`/op/jobs/${id}/stuck/start`, { at: begin.toISOString() })
+      return post<ApiBooking>(`/op/jobs/${id}/stuck/stop`, { stuckReason: reason, at: stop.toISOString() }).then(fromApiBooking)
+    }
     const b = mock.bookings.find((x) => x.id === id)!
     b.stuck = [...(b.stuck ?? []), { minutes, reason, at: at ?? new Date().toISOString() }]
     return wait(joinJob(b))
   },
-  finish: (id: Id, input: { photo: string; actualQty: number; confirmedBy: 'OTP' | 'ON_SCREEN'; otp?: string }, at?: string): Promise<{ booking: Booking; amount: number }> => {
-    if (!USE_MOCK) {
-      // Real API: /end saves the readings (and sends the OTP), then /confirm closes the job.
-      // Offline jobs arrive here with confirmedBy ON_SCREEN and the time they really happened.
-      const cached = cachedJobs().find((j) => j.id === id) as (Booking & { job?: { startMeter?: number } }) | undefined
-      const startMeter = cached?.job?.startMeter
-      const end = { acresDone: input.actualQty, endMeter: cached?.unit === 'HOUR' && startMeter !== undefined ? startMeter + input.actualQty : undefined, photoUrl: input.photo, at }
-      const confirm = input.confirmedBy === 'OTP'
-        ? { confirmMethod: 'OTP', otp: input.otp, at }
-        : { confirmMethod: 'ON_SCREEN', confirmedByName: cached?.farmerName ?? 'Farmer', at }
-      return post(`/op/jobs/${id}/end`, end).then(() => post(`/op/jobs/${id}/confirm`, confirm))
-    }
-    if (input.confirmedBy === 'OTP' && input.otp !== '1234') return Promise.reject({ error: 'Wrong code. Ask the farmer to read it again.', details: { otp: 'wrong' }, status: 400 })
+  /** Saves the end readings. On the real API this also texts the farmer a 4-digit code. */
+  end: (id: Id, input: JobEnd, at?: string): Promise<JobBill> => {
+    if (live('jobs')) return post<ApiBill>(`/op/jobs/${id}/end`, { endMeter: input.endMeter, acresDone: input.acresDone, photoUrl: input.photo, at }).then(billFromApi)
     const b = mock.bookings.find((x) => x.id === id)!
-    if (b.status === 'DONE') return wait({ booking: joinJob(b), amount: Math.round((b.actualQty ?? input.actualQty) * b.rate) })
-    Object.assign(b, { status: 'DONE', finishedAt: at ?? new Date().toISOString(), endPhoto: input.photo, actualQty: input.actualQty, confirmedBy: input.confirmedBy })
-    mock.ledger.push({ id: Date.now(), farmerId: b.farmerId, date: b.finishedAt!, kind: 'CHARGE', text: `${b.machineName}, ${input.actualQty} ${b.unit === 'HOUR' ? 'hours' : 'acres'}`, amount: Math.round(input.actualQty * b.rate), bookingToken: b.token, photos: [b.startPhoto, b.endPhoto].filter(Boolean) as string[] })
-    return wait({ booking: joinJob(b), amount: Math.round(input.actualQty * b.rate) })
+    Object.assign(b, { finishedAt: at ?? new Date().toISOString(), endPhoto: input.photo, meterEnd: input.endMeter, actualQty: input.acresDone })
+    return wait({ booking: joinJob(b), amount: Math.round(mockQty(b, input) * b.rate) })
+  },
+  /** The farmer agrees: with the texted code, or by name on the operator's phone when there's no signal. */
+  confirm: (id: Id, by: { method: 'OTP'; otp: string } | { method: 'ON_SCREEN'; name: string }, at?: string): Promise<JobBill> => {
+    if (live('jobs'))
+      return post<ApiBill>(`/op/jobs/${id}/confirm`, by.method === 'OTP' ? { confirmMethod: 'OTP', otp: by.otp, at } : { confirmMethod: 'ON_SCREEN', confirmedByName: by.name, at }).then(billFromApi)
+    if (by.method === 'OTP' && by.otp !== MOCK_OTP) return Promise.reject({ error: 'Wrong code. Ask the farmer to read it again.', details: { otp: 'wrong' }, status: 400 })
+    const b = mock.bookings.find((x) => x.id === id)!
+    const qty = b.unit === 'HOUR' && b.meterStart != null && b.meterEnd != null ? Math.max(0, b.meterEnd - b.meterStart) : b.actualQty ?? b.estQty
+    const amount = Math.round(qty * b.rate)
+    if (b.status === 'DONE') return wait({ booking: joinJob(b), amount })
+    Object.assign(b, { status: 'DONE', confirmedBy: by.method })
+    mock.ledger.push({ id: Date.now(), farmerId: b.farmerId, date: b.finishedAt ?? new Date().toISOString(), kind: 'CHARGE', text: `${b.machineName}, ${qty} ${b.unit === 'HOUR' ? 'hours' : 'acres'}`, amount, bookingToken: b.token, photos: [b.startPhoto, b.endPhoto].filter(Boolean) as string[] })
+    return wait({ booking: joinJob(b), amount })
   },
   diesel: (input: { machineId: Id; litres: number; amount: number; engineHours: number; photo: string }, at?: string): Promise<{ expectedLitres: number; flagged: boolean }> => {
     if (!USE_MOCK) return post('/op/diesel', { ...input, at })
@@ -376,18 +428,24 @@ export const api = {
 
   districts: { list: (): Promise<District[]> => (!live('farmers') ? wait(mock.districts) : get('/districts')) },
   villages: { list: (): Promise<Village[]> => (!live('farmers') ? wait(mock.villages) : get('/villages')) },
-  machines: { list: (): Promise<Machine[]> => (USE_MOCK ? wait(mock.machines) : get('/machines')) },
+  machines: { list: (): Promise<Machine[]> => (!live('bookings') ? wait(mock.machines) : get('/machines')) },
 
   operators: { list: (): Promise<{ id: Id; name: string; phone: string }[]> => (!live('farmers') ? wait(mock.operators) : get('/operators')) },
 
   bookings: {
     list: (params: { date?: string; status?: string } = {}): Promise<Paged<Booking>> =>
-      USE_MOCK ? wait({ items: mock.bookings, total: mock.bookings.length }) : get('/bookings', params),
+      !live('bookings')
+        ? wait({ items: mock.bookings, total: mock.bookings.length })
+        : get<Paged<ApiBooking>>('/bookings', { limit: 1000, ...params }).then((r) => ({ ...r, items: r.items.map(fromApiBooking) })),
     /** Live clash check while the form is filled. null = all free. */
-    check: (input: NewBooking): Promise<Clash | null> => (USE_MOCK ? wait(checkClash(input), 120) : post('/bookings/check', input)),
+    check: (input: NewBooking): Promise<Clash | null> => (!live('bookings') ? wait(checkClash(input), 120) : post('/bookings/check', toApiBookingBody(input))),
     /** One booking per line. Rejects with status 409 and details.clash if anything is double-booked. */
     create: (input: NewBooking): Promise<{ bookings: Booking[]; messages: BookingMessage[] }> => {
-      if (!USE_MOCK) return post('/bookings', input)
+      if (live('bookings'))
+        return post<{ bookings: ApiBooking[]; messages: (Omit<BookingMessage, 'text'> & { textHi: string; textEn: string })[] }>('/bookings', toApiBookingBody(input)).then((r) => ({
+          bookings: r.bookings.map(fromApiBooking),
+          messages: r.messages.map(({ textHi, textEn, ...m }) => ({ ...m, text: textHi || textEn })),
+        }))
       if (NEEDS_TRACTOR.includes(input.machineType) && input.start && !input.tractorId)
         return Promise.reject({ error: 'This machine needs a tractor', details: { tractorId: 'required' } })
       const clash = checkClash(input)
@@ -418,7 +476,12 @@ export const api = {
       return wait({ bookings: created, messages }, 500)
     },
     setStatus: (id: Id, status: Booking['status']): Promise<Booking> => {
-      if (!USE_MOCK) return http.patch<Booking>(`/bookings/${id}`, { status }).then((r) => r.data)
+      if (live('bookings')) {
+        // Athul's API: only CONFIRMED here; the operator's phone sets IN_PROGRESS and DONE.
+        if (status === 'CONFIRMED') return http.patch<ApiBooking>(`/bookings/${id}`, { status }).then((r) => fromApiBooking(r.data))
+        if (status === 'CANCELLED') return post<ApiBooking>(`/bookings/${id}/cancel`, { reason: 'Cancelled by the manager' }).then(fromApiBooking)
+        return Promise.reject({ error: "The operator starts and finishes the job on their phone." })
+      }
       const b = mock.bookings.find((x) => x.id === id)!
       b.status = status
       return wait(b, 150)
@@ -427,17 +490,21 @@ export const api = {
 
   requests: {
     list: (): Promise<Paged<Request>> =>
-      USE_MOCK ? wait({ items: [...mock.requests].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), total: mock.requests.length }) : get('/requests'),
+      !live('bookings') ? wait({ items: [...mock.requests].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), total: mock.requests.length }) : get('/requests', { limit: 200 }),
     /** Logs a request. A MISSED_CALL also creates the Hindi auto-reply SMS on the backend. */
     create: (input: { source: RequestSource; phone: string; note?: string }): Promise<Request> => {
-      if (!USE_MOCK) return post('/requests', input)
+      if (live('bookings')) return post('/requests', input)
       const farmer = mock.farmers.find((f) => f.phone === input.phone)
       const r: Request = { id: Date.now(), status: 'NEW', createdAt: new Date().toISOString(), farmerId: farmer?.id, farmerName: farmer?.name, ...input }
       mock.requests.unshift(r)
       return wait(r)
     },
     update: (id: Id, patch: Partial<Pick<Request, 'status' | 'closedReason' | 'lostDemand'>>): Promise<Request> => {
-      if (!USE_MOCK) return http.patch<Request>(`/requests/${id}`, patch).then((r) => r.data)
+      if (live('bookings')) {
+        // BOOKED is set by POST /bookings with requestId, not here.
+        if (patch.status === 'BOOKED') return Promise.resolve({ id } as Request)
+        return http.patch<Request>(`/requests/${id}`, patch).then((r) => r.data)
+      }
       const r = mock.requests.find((x) => x.id === id)!
       Object.assign(r, patch, patch.status === 'CALLED_BACK' ? { calledBackAt: new Date().toISOString() } : {})
       return wait(r)
@@ -449,7 +516,7 @@ export const api = {
     // Offline mode: with no signal, the job list comes from the phone's saved copy and
     // start / stuck / finish / diesel are saved in the outbox with their real time (lib/outbox.ts).
     jobs: async (): Promise<Booking[]> => {
-      const mine = () => { const me = mockMeId(); return cachedJobs().filter((b) => !USE_MOCK || b.operatorId === me).sort((a, b) => a.start!.localeCompare(b.start!)) }
+      const mine = () => { const me = mockMeId(); return cachedJobs().filter((b) => live('jobs') || b.operatorId === me).sort((a, b) => a.start!.localeCompare(b.start!)) }
       if (isOffline()) return wait(mine(), 150)
       const jobs = await opDirect.jobs()
       cacheJobs(jobs)
@@ -464,11 +531,11 @@ export const api = {
       cacheJobs([job])
       return job
     },
-    start: (id: Id, photo: string): Promise<Booking> => {
-      if (!isOffline()) return opDirect.start(id, photo)
+    start: (id: Id, photo: string, meter: number): Promise<Booking> => {
+      if (!isOffline()) return opDirect.start(id, photo, meter)
       const at = new Date().toISOString()
-      const job = updateCachedJob(id, { status: 'IN_PROGRESS', startedAt: at, startPhoto: photo })
-      addToOutbox({ kind: 'start', jobId: id, label: `#${job?.token ?? id} started`, body: { photo }, at })
+      const job = updateCachedJob(id, { status: 'IN_PROGRESS', startedAt: at, startPhoto: photo, meterStart: meter })
+      addToOutbox({ kind: 'start', jobId: id, label: `#${job?.token ?? id} started`, body: { photo, meter }, at })
       return wait(job!, 150)
     },
     stuck: (id: Id, minutes: number, reason: string): Promise<Booking> => {
@@ -479,27 +546,38 @@ export const api = {
       addToOutbox({ kind: 'stuck', jobId: id, label: `#${job?.token ?? id} stuck ${minutes} min`, body: { minutes, reason }, at })
       return wait(job!, 150)
     },
-    /** Farmer confirms with the SMS code, or by tapping yes on the operator's phone when there is no signal. */
-    finish: (id: Id, input: { photo: string; actualQty: number; confirmedBy: 'OTP' | 'ON_SCREEN'; otp?: string }): Promise<{ booking: Booking; amount: number }> => {
-      if (!isOffline()) return opDirect.finish(id, input)
+    /** Step 1 of finishing with signal: save the readings and text the farmer the code. */
+    sendCode: (id: Id, input: JobEnd): Promise<JobBill> => opDirect.end(id, input),
+    /** Step 2: the farmer reads the code out. */
+    confirmCode: (id: Id, otp: string): Promise<JobBill> => opDirect.confirm(id, { method: 'OTP', otp }),
+    /** No signal for the code: the farmer taps yes on the operator's phone. Saved for later when offline. */
+    finishOnScreen: async (id: Id, input: JobEnd, name: string): Promise<JobBill> => {
+      if (!isOffline()) {
+        await opDirect.end(id, input)
+        return opDirect.confirm(id, { method: 'ON_SCREEN', name })
+      }
       const at = new Date().toISOString()
-      const job = updateCachedJob(id, { status: 'DONE', finishedAt: at, endPhoto: input.photo, actualQty: input.actualQty, confirmedBy: 'ON_SCREEN' })!
-      addToOutbox({ kind: 'finish', jobId: id, label: `#${job.token} finished`, body: { ...input, confirmedBy: 'ON_SCREEN', otp: undefined }, at })
-      return wait({ booking: job, amount: Math.round(input.actualQty * job.rate) }, 150)
+      const old = cachedJobs().find((j) => j.id === id)!
+      const job = updateCachedJob(id, { status: 'DONE', finishedAt: at, endPhoto: input.photo, meterEnd: input.endMeter, actualQty: input.acresDone, confirmedBy: 'ON_SCREEN' })!
+      addToOutbox({ kind: 'finish', jobId: id, label: `#${job.token} finished`, body: { ...input, name }, at })
+      return wait({ booking: job, amount: Math.round(mockQty(old, input) * job.rate) }, 150)
     },
     diesel: (input: { machineId: Id; litres: number; amount: number; engineHours: number; photo: string }): Promise<{ expectedLitres: number; flagged: boolean; queued?: boolean }> => {
       if (!isOffline()) return opDirect.diesel(input)
       addToOutbox({ kind: 'diesel', label: `Diesel ${input.litres} L`, body: input })
       return wait({ expectedLitres: 0, flagged: false, queued: true }, 150)
     },
-    /** Sends one saved offline action. `at` is when it really happened. */
-    sendSaved: (item: OutboxItem): Promise<unknown> => {
-      const b = item.body as never
+    /** Sends one saved offline action. `at` is when it really happened. Finish = /end, then /confirm ON_SCREEN. */
+    sendSaved: async (item: OutboxItem): Promise<unknown> => {
       const at = item.at
-      if (item.kind === 'start') return opDirect.start(item.jobId!, (b as { photo: string }).photo, at)
-      if (item.kind === 'stuck') { const x = b as { minutes: number; reason: string }; return opDirect.stuck(item.jobId!, x.minutes, x.reason, at) }
-      if (item.kind === 'finish') return opDirect.finish(item.jobId!, b, at)
-      return opDirect.diesel(b, at)
+      if (item.kind === 'start') { const x = item.body as { photo: string; meter: number }; return opDirect.start(item.jobId!, x.photo, x.meter, at) }
+      if (item.kind === 'stuck') { const x = item.body as { minutes: number; reason: string }; return opDirect.stuck(item.jobId!, x.minutes, x.reason, at) }
+      if (item.kind === 'finish') {
+        const { name, ...end } = item.body as unknown as JobEnd & { name: string }
+        await opDirect.end(item.jobId!, end, at)
+        return opDirect.confirm(item.jobId!, { method: 'ON_SCREEN', name }, at)
+      }
+      return opDirect.diesel(item.body as never, at)
     },
     pay: (): Promise<PayWeek> => {
       if (!USE_MOCK) return get('/op/pay')
@@ -644,7 +722,7 @@ export const api = {
     diesel: (): Promise<DieselFillRow[]> => (USE_MOCK ? wait(mock.dieselFills.map((f) => ({ ...f, machineName: mock.machines.find((m) => m.id === f.machineId)?.name })).sort((a, b) => b.at.localeCompare(a.at))) : get('/diesel')),
   },
 
-  rain: { totals: (): Promise<RainTotal[]> => (USE_MOCK ? wait(mock.rain) : get('/rain')) },
+  rain: { totals: (): Promise<RainTotal[]> => (!live('bookings') ? wait(mock.rain) : get('/rain')) },
 }
 
 export const demoAccounts = mock.users

@@ -3,7 +3,7 @@ import { addDays, format } from 'date-fns'
 import type { Id, Booking, Machine, MachineType, Paged } from '@/types'
 import { STANDARD_RATES } from '@/types'
 import { bookingMessage, RAIN_THRESHOLD_MM, TOOL_DEPOSIT, workHours } from '@/lib/booking'
-import { get, post, USE_MOCK, wait } from './api'
+import { fromApiBooking, get, live, post, USE_MOCK, wait } from './api'
 import * as mock from './mock/data'
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
@@ -103,23 +103,26 @@ function mockSeason(days: number): Booking[] {
 export const extra = {
   /** Season demand heatmap for the owner. Real API: built from GET /bookings?from&to plus /machines. */
   demand: async (days = 28): Promise<DemandCell[]> => {
-    if (!USE_MOCK) {
+    if (live('bookings')) {
       const from = format(new Date(), 'yyyy-MM-dd')
       const to = format(addDays(new Date(), days), 'yyyy-MM-dd')
       const [b, m] = await Promise.all([get<Paged<Booking>>('/bookings', { from, to, pageSize: 1000 }), get<Machine[]>('/machines')])
-      return demandFrom(b.items, m, days)
+      return demandFrom(b.items.map(fromApiBooking), m, days)
     }
     return wait(demandFrom([...mock.bookings, ...mockSeason(days)], mock.machines, days))
   },
   rain: {
-    log: (): Promise<RainLog[]> => (USE_MOCK ? wait([...rainLog].sort((a, b) => b.at.localeCompare(a.at))) : get('/rain/log')),
+    log: (): Promise<RainLog[]> =>
+      !live('bookings')
+        ? wait([...rainLog].sort((a, b) => b.at.localeCompare(a.at)))
+        : get<{ id: Id; districtId: Id; mm: number; date: string; createdAt: string }[]>('/rain/log').then((r) => r.map((x) => ({ id: x.id, districtId: x.districtId, mm: x.mm, at: x.createdAt, by: '' }))),
     waiting: (): Promise<{ districtId: Id; count: number }[]> => {
-      if (!USE_MOCK) return get('/rain/waiting')
+      if (live('bookings')) return get('/rain/waiting')
       return wait(mock.districts.map((d) => ({ districtId: d.id, count: mock.bookings.filter((b) => b.status === 'WAITING_RAIN' && villageDistrict(b.villageName) === d.id).length })))
     },
     /** Adds rain. If the district crosses the threshold, its waiting bookings are confirmed and farmers get an SMS. */
     record: (districtId: Id, mm: number): Promise<{ total: number; crossed: boolean; confirmed: number[] }> => {
-      if (!USE_MOCK) return post('/rain', { districtId, mm })
+      if (live('bookings')) return post('/rain', { districtId, mm })
       const r = mock.rain.find((x) => x.districtId === districtId)!
       const before = r.mm
       r.mm += mm
