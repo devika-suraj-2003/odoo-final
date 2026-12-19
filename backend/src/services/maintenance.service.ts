@@ -190,22 +190,6 @@ async function findBreakdowns(where: Prisma.BreakdownWhereInput, tx: Db = prisma
 
 export const listBreakdowns = (status?: BreakdownStatus) => findBreakdowns({ status });
 
-// To be replaced by POST /op/breakdown, which also moves the bookings of the machine.
-export const reportBreakdown = (input: {
-  machineId: string;
-  reportedBy: string;
-  description: string;
-  partId?: string;
-  photoUrl?: string;
-}) =>
-  prisma.$transaction(async (tx) => {
-    const machine = await tx.machine.findUnique({ where: { id: input.machineId } });
-    if (!machine) throw new HttpError(404, "Machine not found");
-    const breakdown = await tx.breakdown.create({ data: input });
-    await tx.machine.update({ where: { id: input.machineId }, data: { status: "BROKEN" } });
-    return breakdown;
-  });
-
 /** STARTED puts the machine in SERVICE. FIXED uses 1 of the part and frees the machine. */
 export const updateBreakdown = (id: string, change: "STARTED" | "FIXED") =>
   prisma.$transaction(async (tx) => {

@@ -325,12 +325,12 @@ it("pays an operator once for a period, from the meter hours", async () => {
 it("breakdown: no service until it is repaired with one part from the store", async () => {
   const part = (await call("post", "/parts", "MECHANIC", { name: `${tag} belt`, stock: 0, minStock: 2 })).body;
   const { body } = await call("post", "/breakdowns", "OPERATOR", { machineId: ids.tractor, description: "Belt", partId: part.id });
-  expect(body.reportedBy).toBe(ids.OPERATOR);
+  expect((await prisma.breakdown.findUniqueOrThrow({ where: { id: body.breakdownId } })).reportedBy).toBe(ids.OPERATOR);
   const status = async () => (await prisma.machine.findUniqueOrThrow({ where: { id: ids.tractor } })).status;
   expect(await status()).toBe("BROKEN");
   const service = (parts: object[] = []) => call("post", `/machines/${ids.tractor}/service`, "MECHANIC", { notes: "Oil", parts });
   expect((await service()).status).toBe(409);
-  const fix = (change: object) => call("patch", `/breakdowns/${body.id}`, "MECHANIC", change);
+  const fix = (change: object) => call("patch", `/breakdowns/${body.breakdownId}`, "MECHANIC", change);
   await fix({ repairStarted: true });
   expect(await status()).toBe("SERVICE");
   expect((await fix({ status: "FIXED" })).status).toBe(409); // part not in stock

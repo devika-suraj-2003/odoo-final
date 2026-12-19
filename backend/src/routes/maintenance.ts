@@ -2,14 +2,13 @@
 import { BreakdownStatus, MachineType } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
-import { id, idParams, photo } from "../lib/schemas";
+import { id, idParams } from "../lib/schemas";
 import { requireAuth, requireRole, requireStaff } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import {
   adjustStock, createPart, deletePart, getMachine, listBreakdowns, listParts, listPreseason, listServiceDue, logService,
-  reportBreakdown, updateBreakdown, updatePart,
+  updateBreakdown, updatePart,
 } from "../services/maintenance.service";
-import { storePhoto } from "../services/photoService";
 import { strawReaperService } from "../services/strawReaperService";
 
 export const maintenanceRouter = Router();
@@ -90,18 +89,6 @@ maintenanceRouter.delete("/parts/:id", requireAuth, mechanicOrStaff, withId, asy
 const breakdownsQuery = z.object({ status: z.enum(BreakdownStatus).optional() });
 maintenanceRouter.get("/breakdowns", requireAuth, mechanicOrStaff, validate({ query: breakdownsQuery }), async (req, res) => {
   res.json(await listBreakdowns((req.query as z.infer<typeof breakdownsQuery>).status));
-});
-
-// To be replaced by POST /op/breakdown, which also moves the bookings of the machine.
-const breakdownBody = z.object({
-  machineId: id,
-  description: z.string().trim().min(1).max(500),
-  partId: id.optional(),
-  photoUrl: photo.optional(),
-});
-maintenanceRouter.post("/breakdowns", requireAuth, validate({ body: breakdownBody }), async (req, res) => {
-  const photoUrl = req.body.photoUrl && (await storePhoto(req.body.photoUrl));
-  res.status(201).json(await reportBreakdown({ ...req.body, photoUrl, reportedBy: req.user!.id }));
 });
 
 const repairBody = z.union(
