@@ -6,6 +6,9 @@
 
 export type SmsProvider = "smsgate" | "fast2sms" | "twilio";
 
+/** The made-up numbers of the demo data (farmers 9700000000-149, staff 9000000001-4, operators 910000000x): never texted, they may belong to real people. */
+export const isDemoPhone = (phone: string) => /^(9700000\d{3}|9000000\d{3}|910000000\d)$/.test(phone);
+
 export function smsProvider(): SmsProvider | null {
   if (process.env.VITEST || process.env.NODE_ENV === "test") return null;
   const name = (process.env.SMS_PROVIDER ?? "").trim().toLowerCase();

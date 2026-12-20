@@ -49,6 +49,8 @@ export interface FieldInput {
   unit: 'ACRE' | 'BIGHA'
   crop: FarmerField['crop']
   cropName?: string | null
+  villageId?: string
+  newVillage?: string
 }
 
 export interface ProfileInput {
@@ -117,9 +119,10 @@ export const farmerApi = {
   updateField: (id: string, input: FieldInput) => data<FarmerMe>(http.patch(`/farmer/fields/${id}`, input)),
   deleteField: (id: string) => data<FarmerMe>(http.delete(`/farmer/fields/${id}`)),
   usage: () => data<Usage>(http.get('/farmer/usage')),
-  quote: (machineType: MachineType, fieldId: string, date: string) => data<Quote>(http.get('/farmer/quote', { params: { machineType, fieldId, date } })),
-  book: (machineType: MachineType, fieldId: string, start: string | null) =>
-    data<{ bookings: ApiBooking[] }>(http.post('/farmer/bookings', { machineType, fieldId, start })).then((r) => r.bookings.map(fromApiBooking)),
+  quote: (machineType: MachineType, fieldId: string, date: string, time?: string, hours?: number) =>
+    data<Quote>(http.get('/farmer/quote', { params: { machineType, fieldId, date, time, hours } })),
+  book: (machineType: MachineType, fieldId: string, start: string | null, hours?: number) =>
+    data<{ bookings: ApiBooking[] }>(http.post('/farmer/bookings', { machineType, fieldId, start, hours, lang: localStorage.getItem('dharti.lang') ?? 'en' })).then((r) => r.bookings.map(fromApiBooking)),
   bookings: (): Promise<Booking[]> => data<ApiBooking[]>(http.get('/farmer/bookings')).then((rows) => rows.map(fromApiBooking)),
   cancel: (id: string) => data<ApiBooking>(http.post(`/farmer/bookings/${id}/cancel`)).then(fromApiBooking),
 }

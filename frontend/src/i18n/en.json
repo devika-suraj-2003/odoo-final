@@ -830,7 +830,6 @@
   "kisan.pickFirst": "Choose a machine and a field to see the price and the first free time.",
   "kisan.myBookingsSub": "Every booking with its token and status. It refreshes by itself.",
   "kisan.token": "Token",
-  "kisan.inLine": "No. {n} in line",
   "kisan.when": "Date and time",
   "kisan.operatorCol": "Operator",
   "kisan.amount": "Amount",
@@ -1025,5 +1024,17 @@
   "prof.noMachines": "No machine has worked on your fields yet.",
   "prof.noTools": "You have not taken a tool yet.",
   "prof.toolType.SPRAYER": "Sprayer",
-  "prof.toolType.PUMP": "Water pump"
+  "prof.toolType.PUMP": "Water pump",
+  "prof.village": "Village of this field",
+  "prof.myVillage": "My own village",
+  "prof.otherVillage": "Another village, not in the list",
+  "prof.newVillageHint": "Type the village name",
+  "prof.villageNeeded": "Type the village name",
+  "kisan.day": "Day",
+  "kisan.startTime": "Start time",
+  "kisan.howLong": "How many hours do you need it?",
+  "kisan.hoursN": "{n} hr",
+  "kisan.fromTo": "{from} to {to} ({n} hours)",
+  "kisan.timeTaken": "Your time is taken, so this is the first free time after it.",
+  "kisan.whichDayTime": "Which day and time?"
 }

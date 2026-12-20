@@ -87,6 +87,11 @@ function BreakdownCard({ b, parts, action }: { b: BreakdownReport; parts: Part[]
         <span className="text-xs text-muted-foreground">{formatDistanceToNowStrict(new Date(b.at), { addSuffix: true })}</span>
       </div>
       <p className="text-sm">{b.note}</p>
+      {b.photoUrl && (
+        <a href={b.photoUrl} target="_blank" rel="noreferrer" className="block w-fit" aria-label={t('bd.photo')}>
+          <img src={b.photoUrl} alt={t('bd.photo')} className="h-36 w-auto max-w-full rounded-lg border object-cover" />
+        </a>
+      )}
       <div className="text-xs text-muted-foreground">{t('mech.reportedBy', { name: b.reportedBy })}{b.status === 'FIXED' && ` · ${t('bstatus.FIXED')}`}</div>
       {part && (
         <div className={cn('flex items-center gap-1.5 text-xs font-medium', part.qty > 0 ? 'text-green-700' : 'text-red-600')}>

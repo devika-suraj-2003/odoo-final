@@ -51,12 +51,20 @@ export const fromApiPart = (p: ApiPart): Part => ({ id: p.id, name: p.name, forT
 export interface ApiBreakdown {
   id: string; machineId: string; machineName: string; machineStatus: Machine['status']; partId: string | null; partName: string | null
   description: string; reportedByName: string; at: string; status: 'OPEN' | 'FIXED'; fixedAt: string | null; affectedTokens: number[]
+  photoUrl?: string | null
 }
 /** The API has no FIXING status: an open breakdown whose machine is in SERVICE is being fixed. */
+/** Backend photo paths (/uploads/x.jpg) work through the Vite proxy; with a full VITE_API_URL they need its host. */
+export const mediaUrl = (url?: string | null) => {
+  if (!url || !url.startsWith('/uploads')) return url ?? null
+  const api = import.meta.env.VITE_API_URL as string | undefined
+  return api && /^https?:/.test(api) ? new URL(url, api).toString() : url
+}
+
 export const fromApiBreakdown = (b: ApiBreakdown): BreakdownReport => ({
   id: b.id, machineId: b.machineId, partId: b.partId, note: b.description, reportedBy: b.reportedByName, at: b.at,
   status: b.status === 'FIXED' ? 'FIXED' : b.machineStatus === 'SERVICE' ? 'FIXING' : 'OPEN',
-  fixedAt: b.fixedAt, affectedTokens: b.affectedTokens ?? [], machineName: b.machineName, partName: b.partName ?? undefined,
+  fixedAt: b.fixedAt, affectedTokens: b.affectedTokens ?? [], machineName: b.machineName, partName: b.partName ?? undefined, photoUrl: mediaUrl(b.photoUrl),
 })
 
 export interface ApiService { id: string; machineId: string; date: string; atHours: number; notes: string | null; parts: { name: string; qty: number }[] }

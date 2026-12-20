@@ -48,7 +48,6 @@ export function KisanHome() {
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{t(`machine.${b.machineType}`)} <span className="text-muted-foreground">· #{b.token}</span></div>
                 <div className="text-sm text-muted-foreground">{b.fieldName} · {b.villageName}</div>
-                {b.tokenPosition != null && <div className="text-xs font-medium text-amber-700">{t('kisan.inLine', { n: String(b.tokenPosition) })}</div>}
               </div>
               <div className="text-right text-sm">
                 <div className="font-medium">{b.start ? format(parseISO(b.start), 'EEE d MMM, h:mm a') : t('kisan.noTimeYet')}</div>

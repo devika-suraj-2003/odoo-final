@@ -4,6 +4,7 @@ import { HttpError } from "../lib/errors";
 import { prisma, type Db } from "../lib/prisma";
 import type { Translated } from "../messages/format";
 import { templates, type MessageEvent } from "../messages/templates";
+import { isDemoPhone, sendSms, smsProvider } from "./smsGateway";
 
 export type MessageVars = Record<string, string | number | Translated>;
 
@@ -41,7 +42,43 @@ export async function create(
 
   const phone = typeof to === "string" ? farmer!.phone : to.phone;
   const text = render(event, farmer ? { farmerName: farmer.name, ...vars } : vars);
-  return tx.message.create({ data: { farmerId: farmer?.id, phone, event, ...text } });
+  const real = smsProvider() !== null && !SENT_ELSEWHERE.has(event) && !isDemoPhone(phone);
+  const message = await tx.message.create({ data: { farmerId: farmer?.id, phone, event, ...text, ...(real && { channel: "SMS", status: "QUEUED" }) } });
+  if (real) sendSoon(message.id);
+  return message;
+}
+
+// ---------- Real SMS ----------
+
+/** The login code is sent at once by the login flow itself. */
+const SENT_ELSEWHERE = new Set<string>(["FARMER_CODE"]);
+
+/**
+ * Sends a saved message as an SMS a moment later, once the transaction that saved it has finished.
+ * A message whose transaction was rolled back is never found, so it is never sent.
+ */
+function sendSoon(id: string, tries = 0) {
+  const timer = setTimeout(() => {
+    void deliver(id).then((found) => {
+      if (!found && tries < 3) sendSoon(id, tries + 1);
+    });
+  }, [1500, 5000, 15000, 30000][tries]);
+  timer.unref?.();
+}
+
+/** Sends one message in the farmer's language (English or Hindi). Returns false if it does not exist (yet). */
+async function deliver(id: string): Promise<boolean> {
+  const message = await prisma.message.findUnique({ where: { id }, include: { farmer: { select: { language: true } } } });
+  if (!message) return false;
+  let status: MessageStatus = "SENT";
+  try {
+    await sendSms(message.phone, message.farmer?.language === "en" ? message.textEn : message.textHi);
+  } catch (err) {
+    status = "FAILED";
+    console.warn(`SMS ${message.event} to ${message.phone} failed:`, err instanceof Error ? err.message : err);
+  }
+  await prisma.message.update({ where: { id }, data: { channel: "SMS", status } }).catch(() => undefined);
+  return true;
 }
 
 const include = { farmer: { select: { name: true } } } satisfies Prisma.MessageInclude;
@@ -75,6 +112,11 @@ export async function listMessages({ search, page, limit, ...exact }: MessageFil
 }
 
 export async function resendMessage(id: string) {
+  const row = await prisma.message.findUnique({ where: { id }, select: { phone: true } });
+  if (row && smsProvider() && !isDemoPhone(row.phone)) {
+    if (!(await deliver(id))) throw new HttpError(404, "Message not found");
+    return toMessage(await prisma.message.findUniqueOrThrow({ where: { id }, include }));
+  }
   const { count } = await prisma.message.updateMany({ where: { id }, data: { status: "SENT" } });
   if (!count) throw new HttpError(404, "Message not found");
   return toMessage(await prisma.message.findUniqueOrThrow({ where: { id }, include }));

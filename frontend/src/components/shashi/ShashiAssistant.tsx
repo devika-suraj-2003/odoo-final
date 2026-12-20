@@ -7,6 +7,7 @@ import { addDays, format, parseISO } from 'date-fns'
 import { toApiError } from '@/api/api'
 import { farmerApi, farmerLoggedIn, type FarmerMe, type Quote } from '@/api/farmerApi'
 import type { MachineType } from '@/types'
+import { useAuth } from '@/auth/AuthContext'
 import { useT } from '@/i18n/I18nProvider'
 import { langInfo, type Lang } from '@/i18n/languages'
 import { EMOTIONS, ShashiFace, type Emotion } from './ShashiFace'
@@ -126,7 +127,15 @@ async function ask(history: Msg[], lang: Lang, page: string, serverDown: { curre
   return { ...offlineReply(question, lang, page), offline: true }
 }
 
+/** Ramu helps farmers, operators, the mechanic and visitors. The owner and manager work without him. */
 export function ShashiAssistant() {
+  const { user } = useAuth()
+  const page = useLocation().pathname
+  if (audience(page) === 'staff' && (user?.role === 'OWNER' || user?.role === 'MANAGER')) return null
+  return <RamuPanel />
+}
+
+function RamuPanel() {
   const { t, lang } = useT()
   const location = useLocation()
   const navigate = useNavigate()

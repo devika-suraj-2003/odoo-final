@@ -239,11 +239,19 @@ export interface FieldInput {
   cropName?: string | null;
   /** Defaults to the farmer's own village */
   villageId?: string;
+  /** A village the farmer types in that is not in the list yet */
+  newVillage?: string;
 }
 
-async function fieldData(farmerId: string, { name, value, unit, crop, cropName, villageId }: FieldInput) {
-  const farmer = await prisma.farmer.findUnique({ where: { id: farmerId }, select: { villageId: true } });
+async function fieldData(farmerId: string, { name, value, unit, crop, cropName, villageId, newVillage }: FieldInput) {
+  const farmer = await prisma.farmer.findUnique({ where: { id: farmerId }, select: { villageId: true, village: true } });
   if (!farmer) throw new HttpError(401, "This account no longer exists");
+  if (newVillage) {
+    // A village typed by the farmer: reuse one with that name in their district, else add it beside their own village.
+    const home = farmer.village;
+    const found = await prisma.village.findFirst({ where: { districtId: home.districtId, name: { equals: newVillage, mode: "insensitive" } } });
+    villageId = (found ?? (await prisma.village.create({ data: { name: newVillage, districtId: home.districtId, lat: home.lat, lng: home.lng } }))).id;
+  }
   const village = await prisma.village.findUnique({
     where: { id: villageId ?? farmer.villageId },
     select: { id: true, districtId: true, district: { select: { bighaToAcre: true } } },
@@ -352,23 +360,27 @@ async function ownField(farmerId: string, fieldId: string) {
   return field;
 }
 
-/** Start looking at 6 am on the chosen day, or now if that is later. */
-function fromDay(date?: string) {
+/** Start looking at the farmer's time on the chosen day (6 am if none), or now if that is later. */
+function fromDay(date?: string, time?: string) {
   const now = new Date();
   if (!date) return now;
-  const start = new Date(istDate(date).start.getTime() + WORKING_HOURS.open * HOUR);
+  const [h, m] = (time ?? `${WORKING_HOURS.open}:00`).split(":").map(Number);
+  const start = new Date(istDate(date).start.getTime() + h * HOUR + m * MINUTE);
   return start > now ? start : now;
 }
 
-export async function quote(farmerId: string, machineType: MachineType, fieldId: string, date?: string) {
+/** Hours the farmer asked for (hourly machines), else one hour an acre. */
+const qtyFor = (unit: string, acres: number, hours?: number) => (unit === "ACRE" ? acres : hours ?? hoursFor(acres));
+
+export async function quote(farmerId: string, machineType: MachineType, fieldId: string, date?: string, time?: string, hours?: number) {
   const field = await ownField(farmerId, fieldId);
   const acres = Number(field.acres);
-  const from = fromDay(date);
+  const from = fromDay(date, time);
   const waitsForRain = machineType === "SEED_DRILL" && field.crop === "SOYBEAN" && !(await enoughRain(field.districtId));
   // The bill uses the rate of the day the machine comes, so the quote must too.
   const rateOn = (at: Date) => getRate(machineType, waitsForRain ? cropSeason(field.crop) : seasonFor(at), field.farmer.groupId);
   let price = await rateOn(from);
-  const estQty = price.unit === "ACRE" ? acres : hoursFor(acres);
+  const estQty = qtyFor(price.unit, acres, hours);
 
   let slot = null;
   let noSlot: string | null = null;
@@ -393,9 +405,13 @@ export interface FarmerBookingInput {
   fieldId: string;
   /** The slot from the quote. Left out only when the booking waits for rain. */
   start?: Date | null;
+  /** How many hours the farmer needs an hourly machine for */
+  hours?: number;
+  /** The app language the farmer is using, for the confirmation SMS */
+  lang?: string;
 }
 
-export async function book(farmerId: string, { machineType, fieldId, start }: FarmerBookingInput) {
+export async function book(farmerId: string, { machineType, fieldId, start, hours, lang }: FarmerBookingInput) {
   const field = await ownField(farmerId, fieldId);
   const open = await prisma.booking.findFirst({
     where: { farmerId, fieldId, machineType, status: { in: ["REQUESTED", "WAITING_RAIN", "CONFIRMED", "IN_PROGRESS"] } },
@@ -408,19 +424,22 @@ export async function book(farmerId: string, { machineType, fieldId, start }: Fa
   const office = (await prisma.user.findFirst({ where: { role: "MANAGER" }, select: { id: true } }))
     ?? (await prisma.user.findFirst({ where: { role: "OWNER" }, select: { id: true } }));
   if (!office) throw new HttpError(409, "The office has no manager account yet");
+  // SMS go out in the language the farmer uses the app in: English, else Hindi.
+  if (lang) await prisma.farmer.update({ where: { id: farmerId }, data: { language: lang === "en" ? "en" : "hi" } });
   const request = await prisma.request.create({
     data: { source: "WEB", phone: farmer.phone, farmerId, machineType, note: "Booked by the farmer in the Dharti app" },
   });
   try {
-    return await createBooking(
+    const result = await createBooking(
       {
-        lines: [{ farmerId, fieldId, estQty: unit === "HOUR" ? hoursFor(Number(field.acres)) : undefined }],
+        lines: [{ farmerId, fieldId, estQty: unit === "HOUR" ? qtyFor(unit, Number(field.acres), hours) : undefined }],
         machineType,
         start: start ?? null,
         requestId: request.id,
       },
       office.id,
     );
+    return result;
   } catch (err) {
     // A clash or a missing time: nothing was booked, so the request goes too.
     await prisma.request.delete({ where: { id: request.id } }).catch(() => undefined);

@@ -141,8 +141,6 @@ export interface Booking {
   farmerPhone?: string
   fieldName?: string
   fieldAcres?: number
-  /** Farmer app only: 1 is next; null when not waiting */
-  tokenPosition?: number | null
 }
 
 export interface Request {
@@ -285,6 +283,7 @@ export interface BreakdownReport {
   affectedTokens: number[]
   machineName?: string
   partName?: string
+  photoUrl?: string | null
 }
 
 export interface DieselFill {

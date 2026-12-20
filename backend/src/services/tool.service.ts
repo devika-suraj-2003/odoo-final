@@ -4,7 +4,7 @@ import { TOOL_DEPOSIT, TOOL_RATE } from "../lib/config";
 import { HttpError, orConflict } from "../lib/errors";
 import { prisma } from "../lib/prisma";
 import { DAY, istDay } from "../lib/time";
-import { rupees } from "../messages/format";
+import { dateText, rupees } from "../messages/format";
 import { lockRows } from "./calendar";
 import { ledgerService, lockFarmer } from "./ledgerService";
 import { messageService } from "./messageService";
@@ -164,3 +164,22 @@ export const remindOverdue = (rentalIds: string[]) =>
     },
     { timeout: 30_000 },
   );
+
+/** Tells each farmer once, the day before, that a rented tool is due back. Runs on a timer in the server. */
+export async function remindDueTomorrow() {
+  const tomorrow = istDay(new Date(Date.now() + DAY));
+  const rentals = await prisma.toolRental.findMany({
+    where: { inAt: null, dueAt: { gte: tomorrow.start, lt: tomorrow.end } },
+    include: { tool: { select: { code: true } } },
+  });
+  let sent = 0;
+  for (const { farmerId, tool, dueAt } of rentals) {
+    const told = await prisma.message.findFirst({
+      where: { farmerId, event: "TOOL_DUE_TOMORROW", createdAt: { gte: new Date(Date.now() - 2 * DAY) }, textEn: { contains: tool.code } },
+    });
+    if (told) continue;
+    await messageService.create(farmerId, "TOOL_DUE_TOMORROW", { tool: tool.code, date: dateText(dueAt) });
+    sent++;
+  }
+  return sent;
+}

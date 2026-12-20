@@ -271,6 +271,9 @@ function FieldsCard({ farmer, onSaved }: { farmer: FarmerMe; onSaved: (m: Farmer
   )
 }
 
+const HOME_VILLAGE = '__home'
+const NEW_VILLAGE = '__new'
+
 function FieldDialog({ field, onClose, onSaved }: { field: FarmerField | null; onClose: () => void; onSaved: (m: FarmerMe) => void }) {
   const { t } = useT()
   const [name, setName] = useState(field?.name ?? '')
@@ -278,11 +281,18 @@ function FieldDialog({ field, onClose, onSaved }: { field: FarmerField | null; o
   const [unit, setUnit] = useState<FieldInput['unit']>(field?.enteredUnit ?? 'ACRE')
   const [crop, setCrop] = useState<FieldInput['crop']>(field?.crop ?? 'SOYBEAN')
   const [cropName, setCropName] = useState(field?.cropName ?? '')
+  // '' = my own village, NEW = a village typed in that is not in the list
+  const [villageId, setVillageId] = useState(field?.villageId ?? '')
+  const [newVillage, setNewVillage] = useState('')
+  const villages = useQuery({ queryKey: ['farmer-villages'], queryFn: farmerApi.villages, staleTime: 300_000 })
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   const save = useMutation({
     mutationFn: () => {
-      const input: FieldInput = { name: name.trim(), value: Number(value), unit, crop, cropName: crop === 'OTHER' ? cropName.trim() : null }
+      const input: FieldInput = {
+        name: name.trim(), value: Number(value), unit, crop, cropName: crop === 'OTHER' ? cropName.trim() : null,
+        ...(villageId === NEW_VILLAGE ? { newVillage: newVillage.trim() } : villageId ? { villageId } : {}),
+      }
       return field ? farmerApi.updateField(field.id, input) : farmerApi.addField(input)
     },
     onSuccess: (data) => { toast.success(field ? t('prof.fieldSaved') : t('prof.fieldAdded')); onSaved(data) },
@@ -294,6 +304,7 @@ function FieldDialog({ field, onClose, onSaved }: { field: FarmerField | null; o
     if (!name.trim()) next.name = t('prof.fieldNameNeeded')
     if (!(Number(value) > 0)) next.value = t('prof.sizeNeeded')
     if (crop === 'OTHER' && cropName.trim().length < 2) next.cropName = t('prof.cropNeeded')
+    if (villageId === NEW_VILLAGE && newVillage.trim().length < 2) next.village = t('prof.villageNeeded')
     setErrors(next)
     if (!Object.keys(next).length) save.mutate()
   }
@@ -310,6 +321,21 @@ function FieldDialog({ field, onClose, onSaved }: { field: FarmerField | null; o
             <Label htmlFor="fld-name" className="mb-1.5 block">{t('prof.fieldName')}</Label>
             <Input id="fld-name" className="h-11" maxLength={40} placeholder={t('prof.fieldNameHint')} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!errors.name} />
             {errors.name && <p className="mt-1 text-sm text-destructive">{errors.name}</p>}
+          </div>
+          <div>
+            <Label className="mb-1.5 block">{t('prof.village')}</Label>
+            <Select value={villageId || HOME_VILLAGE} onValueChange={(v) => setVillageId(v === HOME_VILLAGE ? '' : v)}>
+              <SelectTrigger className="h-11 w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={HOME_VILLAGE}>{t('prof.myVillage')}</SelectItem>
+                {(villages.data ?? []).map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}
+                <SelectItem value={NEW_VILLAGE}>{t('prof.otherVillage')}</SelectItem>
+              </SelectContent>
+            </Select>
+            {villageId === NEW_VILLAGE && (
+              <Input className="mt-2 h-11" maxLength={40} placeholder={t('prof.newVillageHint')} value={newVillage} onChange={(e) => setNewVillage(e.target.value)} aria-label={t('prof.otherVillage')} aria-invalid={!!errors.village} />
+            )}
+            {errors.village && <p className="mt-1 text-sm text-destructive">{errors.village}</p>}
           </div>
           <div>
             <Label htmlFor="fld-size" className="mb-1.5 block">{t('prof.size')}</Label>

@@ -85,6 +85,8 @@ const fieldBody = z
     crop: z.enum(["SOYBEAN", "WHEAT", "OTHER"]),
     cropName: z.string().trim().min(2).max(40).nullish(),
     villageId: id.optional(),
+    /** A village that is not in the list yet: it is added next to the farmer's own village. */
+    newVillage: z.string().trim().min(2).max(40).optional(),
   })
   .strict()
   .refine((b) => b.crop !== "OTHER" || b.cropName, { path: ["cropName"], message: "Write the crop name" });
@@ -106,10 +108,12 @@ const quoteQuery = z.object({
   machineType: z.enum(MachineType),
   fieldId: id,
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  hours: z.coerce.number().int().min(1).max(12).optional(),
 });
 farmerAppRouter.get("/farmer/quote", requireFarmer, validate({ query: quoteQuery }), async (req, res) => {
-  const { machineType, fieldId, date } = req.query as unknown as z.infer<typeof quoteQuery>;
-  res.json(await farmerApp.quote(req.farmer!.farmerId, machineType, fieldId, date));
+  const { machineType, fieldId, date, time, hours } = req.query as unknown as z.infer<typeof quoteQuery>;
+  res.json(await farmerApp.quote(req.farmer!.farmerId, machineType, fieldId, date, time, hours));
 });
 
 farmerAppRouter.get("/farmer/bookings", requireFarmer, async (req, res) => {
@@ -124,7 +128,7 @@ farmerAppRouter.get("/farmer/bill", requireFarmer, async (req, res) => {
   res.json(await farmerApp.myBill(req.farmer!.farmerId));
 });
 
-const bookBody = z.object({ machineType: z.enum(MachineType), fieldId: id, start: time.nullish() });
+const bookBody = z.object({ machineType: z.enum(MachineType), fieldId: id, start: time.nullish(), hours: z.number().int().min(1).max(12).optional(), lang: z.string().max(5).optional() });
 farmerAppRouter.post("/farmer/bookings", requireFarmer, validate({ body: bookBody }), async (req, res) => {
   res.status(201).json(await farmerApp.book(req.farmer!.farmerId, req.body));
 });

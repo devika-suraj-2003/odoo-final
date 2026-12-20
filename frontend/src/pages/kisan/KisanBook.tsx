@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { addDays, format, parseISO } from 'date-fns'
-import { CalendarDays, CheckCircle2, CloudRain, Loader2, MessageSquareText, Tractor, User } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Clock, CloudRain, Loader2, MessageSquareText, Tractor, User } from 'lucide-react'
 import { toApiError } from '@/api/api'
 import { farmerApi, type Quote } from '@/api/farmerApi'
 import { MachineIcon } from '@/components/MachineIcon'
@@ -10,10 +10,11 @@ import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { useT } from '@/i18n/I18nProvider'
 import { formatRupees } from '@/lib/units'
 import { cn } from '@/lib/utils'
-import type { Booking, MachineType } from '@/types'
+import { isHourly, type Booking, type MachineType } from '@/types'
 
 const TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'TRACTOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
 
@@ -35,17 +36,20 @@ export function KisanBook() {
   const [type, setType] = useState<MachineType | null>(null)
   const [fieldId, setFieldId] = useState<string | null>(null)
   const [date, setDate] = useState(format(addDays(new Date(), 1), 'yyyy-MM-dd'))
+  const [time, setTime] = useState('09:00')
+  const [hours, setHours] = useState(4)
+  const hourly = type ? isHourly(type) : false
   const [done, setDone] = useState<Booking | null>(null)
 
   const fields = me.data?.fields ?? []
   const field = fieldId ?? (fields.length === 1 ? fields[0].id : null)
   const quote = useQuery({
-    queryKey: ['kisan-quote', type, field, date],
-    queryFn: () => farmerApi.quote(type!, field!, date),
+    queryKey: ['kisan-quote', type, field, date, time, hourly ? hours : null],
+    queryFn: () => farmerApi.quote(type!, field!, date, time || undefined, hourly ? hours : undefined),
     enabled: Boolean(type && field && date),
   })
   const book = useMutation({
-    mutationFn: (q: Quote) => farmerApi.book(q.machineType, q.fieldId, q.waitsForRain ? null : q.slot!.start),
+    mutationFn: (q: Quote) => farmerApi.book(q.machineType, q.fieldId, q.waitsForRain ? null : q.slot!.start, hourly ? hours : undefined),
     onSuccess: (rows) => {
       setDone(rows[0])
       qc.invalidateQueries({ queryKey: ['kisan-bookings'] })
@@ -102,8 +106,30 @@ export function KisanBook() {
             </div>
           </Step>
 
-          <Step n={3} title={t('kisan.whichDay')}>
-            <Input type="date" className="h-11 max-w-xs" min={format(new Date(), 'yyyy-MM-dd')} value={date} onChange={(e) => setDate(e.target.value)} aria-label={t('kisan.whichDay')} />
+          <Step n={3} title={t('kisan.whichDayTime')}>
+            <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="kb-date" className="mb-1.5 block">{t('kisan.day')}</Label>
+                <Input id="kb-date" type="date" className="h-11" min={format(new Date(), 'yyyy-MM-dd')} value={date} onChange={(e) => setDate(e.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="kb-time" className="mb-1.5 block">{t('kisan.startTime')}</Label>
+                <Input id="kb-time" type="time" className="h-11" min="06:00" max="18:00" step={1800} value={time} onChange={(e) => setTime(e.target.value)} />
+              </div>
+            </div>
+            {hourly && (
+              <div className="mt-4">
+                <Label className="mb-1.5 block">{t('kisan.howLong')}</Label>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t('kisan.howLong')}>
+                  {[1, 2, 3, 4, 5, 6, 8, 10].map((h) => (
+                    <button key={h} type="button" aria-pressed={hours === h} onClick={() => setHours(h)}
+                      className={cn('h-10 min-w-12 rounded-lg border px-3 text-sm font-medium transition-colors', hours === h ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted/50')}>
+                      {t('kisan.hoursN', { n: String(h) })}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </Step>
         </div>
 
@@ -132,7 +158,9 @@ export function KisanBook() {
                   <p className="flex gap-2 text-sm"><CloudRain className="size-5 shrink-0 text-sky-600" /> {t('kisan.rainExplain')}</p>
                 ) : q.slot ? (
                   <div className="space-y-1.5 text-sm">
-                    <div className="flex items-center gap-2 text-base font-semibold"><CalendarDays className="size-5 text-primary" /> {format(parseISO(q.slot.start), 'EEEE d MMM, h:mm a')}</div>
+                    <div className="flex items-center gap-2 text-base font-semibold"><CalendarDays className="size-5 text-primary" /> {format(parseISO(q.slot.start), 'EEEE d MMM')}</div>
+                    <div className="flex items-center gap-2 font-medium"><Clock className="size-4 text-primary" /> {t('kisan.fromTo', { from: format(parseISO(q.slot.start), 'h:mm a'), to: format(parseISO(q.slot.end), 'h:mm a'), n: String(Math.round(((parseISO(q.slot.end).getTime() - parseISO(q.slot.start).getTime()) / 3_600_000) * 10) / 10) })}</div>
+                    {format(parseISO(q.slot.start), 'yyyy-MM-dd') === date && format(parseISO(q.slot.start), 'HH:mm') !== time && <p className="text-xs text-amber-700">{t('kisan.timeTaken')}</p>}
                     {q.slot.machine && <div className="flex items-center gap-2 text-muted-foreground"><Tractor className="size-4" /> {q.slot.machine.name}{q.slot.tractor ? ` + ${q.slot.tractor.name}` : ''}</div>}
                     {q.slot.operator && <div className="flex items-center gap-2 text-muted-foreground"><User className="size-4" /> {t('kisan.operator', { name: q.slot.operator.name })}</div>}
                     {format(parseISO(q.slot.start), 'yyyy-MM-dd') !== date && <p className="text-xs text-amber-700">{t('kisan.dayFull')}</p>}

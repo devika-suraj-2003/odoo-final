@@ -830,7 +830,6 @@
   "kisan.pickFirst": "दाम और पहला खाली समय देखने के लिए मशीन और खेत चुनें।",
   "kisan.myBookingsSub": "हर बुकिंग, टोकन और स्थिति के साथ। अपने आप अपडेट होती है।",
   "kisan.token": "टोकन",
-  "kisan.inLine": "कतार में नंबर {n}",
   "kisan.when": "तारीख और समय",
   "kisan.operatorCol": "ऑपरेटर",
   "kisan.amount": "रकम",
@@ -1025,5 +1024,17 @@
   "prof.noMachines": "अभी तक आपके खेत पर कोई मशीन नहीं चली।",
   "prof.noTools": "आपने अभी तक कोई औज़ार नहीं लिया।",
   "prof.toolType.SPRAYER": "स्प्रेयर",
-  "prof.toolType.PUMP": "पानी का पंप"
+  "prof.toolType.PUMP": "पानी का पंप",
+  "prof.village": "यह खेत किस गाँव में है",
+  "prof.myVillage": "मेरा अपना गाँव",
+  "prof.otherVillage": "दूसरा गाँव, जो सूची में नहीं है",
+  "prof.newVillageHint": "गाँव का नाम लिखें",
+  "prof.villageNeeded": "गाँव का नाम लिखें",
+  "kisan.day": "दिन",
+  "kisan.startTime": "शुरू होने का समय",
+  "kisan.howLong": "कितने घंटे के लिए चाहिए?",
+  "kisan.hoursN": "{n} घंटे",
+  "kisan.fromTo": "{from} से {to} ({n} घंटे)",
+  "kisan.timeTaken": "आपका समय खाली नहीं है, इसलिए उसके बाद का पहला खाली समय दिखाया है।",
+  "kisan.whichDayTime": "किस दिन और किस समय?"
 }

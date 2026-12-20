@@ -386,7 +386,7 @@ File: `farmerApp.ts`. For `/kisan` and the sign-up on the home page. A farmer's 
 
 #### POST /api/farmer/fields
 - **Auth:** Farmer
-- **Request:** `{ "name": "Nadi wala khet", "value": 12, "unit": "BIGHA", "crop": "OTHER", "cropName": "Sugarcane", "villageId": "vil_sanwer" }` (`villageId` defaults to the farmer's village; bigha turn into acres with the district's `bighaToAcre`)
+- **Request:** `{ "name": "Nadi wala khet", "value": 12, "unit": "BIGHA", "crop": "OTHER", "cropName": "Sugarcane", "villageId": "vil_sanwer" }` (`villageId` defaults to the farmer's village; or send `"newVillage": "Ratanpur"` for a village not in the list, which is added in the farmer's district; bigha turn into acres with the district's `bighaToAcre`)
 - **Response 201:** same as GET /api/farmer/me
 - **Errors:** 400 `cropName` missing for OTHER; 409 already 20 fields
 
@@ -421,7 +421,7 @@ File: `farmerApp.ts`. For `/kisan` and the sign-up on the home page. A farmer's 
 
 #### GET /api/farmer/quote
 - **Auth:** Farmer
-- **Request:** `?machineType=HARVESTER&fieldId=fld_shivram_1&date=2026-03-18` (`date` is optional: look from 6:00 that day)
+- **Request:** `?machineType=HARVESTER&fieldId=fld_shivram_1&date=2026-03-18` (`date` is optional: look from 6:00 that day; `time=09:30` looks from that IST time instead; `hours=4` is how long an hourly machine is needed, 1 to 12, else one hour an acre)
 - **Response 200:** The rate is the one the booking will have. `slot` is the first free time in 7 days. It is `null` when nothing is free (`noSlot` says so) or when the booking waits for rain.
 ```json
 {
@@ -443,7 +443,7 @@ File: `farmerApp.ts`. For `/kisan` and the sign-up on the home page. A farmer's 
 
 #### POST /api/farmer/bookings
 - **Auth:** Farmer
-- **Request:** `{ "machineType": "HARVESTER", "fieldId": "fld_shivram_1", "start": "2026-03-18T00:30:00.000Z" }` (`start` is the quote's `slot.start`; leave it out only when the booking waits for rain)
+- **Request:** `{ "machineType": "HARVESTER", "fieldId": "fld_shivram_1", "start": "2026-03-18T00:30:00.000Z" }` (`start` is the quote's `slot.start`; leave it out only when the booking waits for rain; optional `"hours": 4` for an hourly machine, as in the quote). The farmer gets a confirmation SMS when an SMS provider is set up; `lang` (`en` or anything else for Hindi) also becomes the farmer's SMS language.
 - **Response 201:** same as POST /api/bookings, with the same clash check and messages. Also saved as a WEB request in the inbox, already BOOKED.
 - **Errors:** 404 not the farmer's own field; 409 [Clash](#clash), or an open booking for this field and machine exists
 
@@ -1470,4 +1470,5 @@ For Dhananjay. The frontend is already changed where it had to be.
 | Farmer | New `photo`, `address`, `aadhaarLast4` (only the last 4 digits are kept). Only GET /farmer/me sends them |
 | PATCH /farmer/profile, POST/PATCH/DELETE /farmer/fields, GET /farmer/usage | New, for the farmer's profile page |
 | POST /farmer/otp | Real SMS again when `SMS_PROVIDER` is set (services/smsGateway.ts: SMSGate, Fast2SMS or Twilio). Without it, the demo code as before |
+| All farmer messages | With `SMS_PROVIDER` set, every saved message (booking, token, rain, delays, operator on the way, job code, bill, payment, reminders, tools, stubble) is also sent as a real SMS a moment after it is saved, in the farmer's language (English, else Hindi); the message then shows channel SMS and status SENT or FAILED, and Resend sends it again. Demo-data numbers are never texted. "Return the tool tomorrow" goes out once a day before the due date. |
 | Database | Migration `farmer_accounts`: new table `FarmerCode`. Passwords stay in `FarmerLogin` |
