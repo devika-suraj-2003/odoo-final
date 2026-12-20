@@ -15,7 +15,7 @@ import { formatRupees } from '@/lib/units'
 import { cn } from '@/lib/utils'
 import type { Booking, MachineType } from '@/types'
 
-const TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
+const TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'TRACTOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
@@ -78,7 +78,7 @@ export function KisanBook() {
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-6">
           <Step n={1} title={t('kisan.whichMachine')}>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
               {TYPES.map((ty) => (
                 <button key={ty} type="button" onClick={() => setType(ty)}
                   className={cn('flex flex-col items-center gap-2 rounded-xl border bg-card p-4 text-sm font-medium transition-colors', type === ty ? 'border-primary bg-primary/5 ring-2 ring-primary' : 'hover:bg-muted/50')}>

@@ -1,6 +1,6 @@
 // Owner: Gautham. Rates and bigha sizes. The other numbers are fixed in lib/config.
 import { MachineType, Season, type Unit } from "@prisma/client";
-import { RAIN_THRESHOLD_MM, TOOL_DEPOSIT, TOOL_RATE } from "../lib/config";
+import { HOURLY, RAIN_THRESHOLD_MM, TOOL_DEPOSIT, TOOL_RATE } from "../lib/config";
 import { HttpError } from "../lib/errors";
 import { prisma } from "../lib/prisma";
 import { seasonFor } from "./pricingService";
@@ -29,7 +29,7 @@ export async function getSettings() {
   };
 }
 
-const unitOf = (type: MachineType): Unit => (type === "TRACTOR_ROTAVATOR" ? "HOUR" : "ACRE");
+const unitOf = (type: MachineType): Unit => (HOURLY.includes(type) ? "HOUR" : "ACRE");
 
 export async function saveSettings({ rates = {}, bigha = [] }: SettingsInput) {
   await prisma.$transaction(async (tx) => {

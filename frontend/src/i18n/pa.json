@@ -24,6 +24,7 @@
   "status.DONE": "ਪੂਰਾ",
   "status.CANCELLED": "ਰੱਦ",
   "machine.TRACTOR_ROTAVATOR": "ਟਰੈਕਟਰ + ਰੋਟਾਵੇਟਰ",
+  "machine.TRACTOR": "ਸਿਰਫ਼ ਟਰੈਕਟਰ",
   "machine.SEED_DRILL": "ਸੀਡ ਡਰਿੱਲ",
   "machine.HARVESTER": "ਕੰਬਾਈਨ ਹਾਰਵੈਸਟਰ",
   "machine.STRAW_REAPER": "ਸਟਰਾਅ ਰੀਪਰ",

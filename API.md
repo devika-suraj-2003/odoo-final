@@ -53,7 +53,7 @@ Password for all four: `demo123`
 | Crop | SOYBEAN, WHEAT, OTHER |
 | Season | KHARIF, RABI |
 | Unit | HOUR, ACRE, DAY (bookings use HOUR or ACRE) |
-| MachineType | TRACTOR_ROTAVATOR, SEED_DRILL, HARVESTER, STRAW_REAPER |
+| MachineType | TRACTOR_ROTAVATOR, TRACTOR, SEED_DRILL, HARVESTER, STRAW_REAPER (TRACTOR = tractor only, by the hour, on a TRACTOR_ROTAVATOR machine) |
 | MachineStatus | AVAILABLE, BUSY, BROKEN, SERVICE |
 | RequestSource | CALL, MISSED_CALL, WHATSAPP_VOICE, WALK_IN, SARPANCH, WEB |
 | RequestStatus | NEW, CALLED_BACK, BOOKED, CLOSED |
@@ -1238,8 +1238,8 @@ Adds one EMI to a machine's loan.
 {
   "season": "KHARIF",
   "rates": {
-    "KHARIF": { "TRACTOR_ROTAVATOR": 1000, "SEED_DRILL": 900, "HARVESTER": 2000, "STRAW_REAPER": 900 },
-    "RABI": { "TRACTOR_ROTAVATOR": 1000, "SEED_DRILL": 900, "HARVESTER": 2000, "STRAW_REAPER": 900 }
+    "KHARIF": { "TRACTOR_ROTAVATOR": 1000, "TRACTOR": 800, "SEED_DRILL": 900, "HARVESTER": 2000, "STRAW_REAPER": 900 },
+    "RABI": { "TRACTOR_ROTAVATOR": 1000, "TRACTOR": 900, "SEED_DRILL": 900, "HARVESTER": 2000, "STRAW_REAPER": 900 }
   },
   "toolRate": 300, "deposit": 1000, "rainThreshold": 100,
   "bigha": [{ "districtId": "dis_indore", "name": "Indore", "bighaToAcre": 0.25 }]

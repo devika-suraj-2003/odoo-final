@@ -16,7 +16,13 @@ export function Breakdown() {
   const { t } = useT()
   const machines = useQuery({ queryKey: ['machines'], queryFn: api.machines.list })
   const parts = useQuery({ queryKey: ['parts'], queryFn: api.parts.list })
-  const [machineId, setMachineId] = useState('3')
+  const jobs = useQuery({ queryKey: ['op-jobs'], queryFn: api.op.jobs })
+  const [picked, setPicked] = useState('')
+  // Until the operator picks one: the machine of their current or next job, else the first machine.
+  const myJob = (jobs.data ?? []).find((b) => b.status === 'IN_PROGRESS') ?? (jobs.data ?? []).find((b) => b.status === 'CONFIRMED')
+  const fallback = myJob?.tractorId ?? myJob?.machineId ?? machines.data?.[0]?.id
+  const machineId = picked || (fallback != null ? String(fallback) : '')
+  const setMachineId = setPicked
   const [partId, setPartId] = useState<Id | null>(null)
   const [note, setNote] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)

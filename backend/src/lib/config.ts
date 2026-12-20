@@ -7,7 +7,14 @@ export const WORK_RATE: Record<MachineType, number> = {
   HARVESTER: 2.5,
   STRAW_REAPER: 3,
   TRACTOR_ROTAVATOR: 1,
+  TRACTOR: 1,
 };
+
+/** The fleet a booking type runs on: a tractor-only booking takes one of the tractors. */
+export const fleetType = (type: MachineType): MachineType => (type === "TRACTOR" ? "TRACTOR_ROTAVATOR" : type);
+
+/** Types booked by the hour. */
+export const HOURLY: MachineType[] = ["TRACTOR_ROTAVATOR", "TRACTOR"];
 
 /** These are pulled, so a booking also takes a TRACTOR_ROTAVATOR. */
 export const NEEDS_TRACTOR: MachineType[] = ["SEED_DRILL", "STRAW_REAPER"];

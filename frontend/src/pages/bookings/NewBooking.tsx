@@ -17,13 +17,13 @@ import { useT } from '@/i18n/I18nProvider'
 import { NEEDS_TRACTOR, RAIN_THRESHOLD_MM, workHours } from '@/lib/booking'
 import { formatAcres, formatRupees, PHONE_REGEX } from '@/lib/units'
 import { cn, toId } from '@/lib/utils'
-import { type Id, STANDARD_RATES, type Farmer, type Field, type MachineType } from '@/types'
+import { fleetType, isHourly, type Id, STANDARD_RATES, type Farmer, type Field, type MachineType } from '@/types'
 import { AddFarmerDialog } from '@/pages/farmers/AddFarmerDialog'
 import { BookingDoneDialog } from './BookingDoneDialog'
 import { VoiceBooking } from './VoiceBooking'
 import type { VoiceResult } from '@/lib/voice'
 
-const TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
+const TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'TRACTOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
 type Line = { farmer: Farmer; field: Field }
 
 export function NewBooking() {
@@ -73,7 +73,7 @@ export function NewBooking() {
   const lines = allLines.filter((l) => picked.has(l.field.id))
 
   const std = STANDARD_RATES[type]
-  const unit = type === 'TRACTOR_ROTAVATOR' ? 'HOUR' : 'ACRE'
+  const unit = isHourly(type) ? 'HOUR' : 'ACRE'
   const groupRate = group?.rates[type]
   const baseRate = groupRate ?? std.rate
   const rate = override && Number(customRate) > 0 ? Number(customRate) : baseRate
@@ -81,9 +81,9 @@ export function NewBooking() {
   const total = lines.reduce((s, l) => s + qtyFor(l) * rate, 0)
   const needsTractor = NEEDS_TRACTOR.includes(type)
   const free = (machines.data ?? []).filter((m) => m.status !== 'BROKEN')
-  const ofType = free.filter((m) => m.type === type)
+  const ofType = free.filter((m) => m.type === fleetType(type))
   const tractors = free.filter((m) => m.type === 'TRACTOR_ROTAVATOR')
-  const broken = (machines.data ?? []).filter((m) => m.type === type && m.status === 'BROKEN')
+  const broken = (machines.data ?? []).filter((m) => m.type === fleetType(type) && m.status === 'BROKEN')
 
   const startIso = when === 'time' && date && time ? new Date(`${date}T${time}`).toISOString() : null
   const input: NewBookingInput = {
@@ -226,7 +226,7 @@ export function NewBooking() {
                   <MachineIcon type={m} className="size-8" />
                   <span>
                     {t(`machine.${m}`)}
-                    <span className="block text-xs font-normal text-muted-foreground">{formatRupees(STANDARD_RATES[m].rate)}/{t(m === 'TRACTOR_ROTAVATOR' ? 'unit.hr' : 'unit.acre')}</span>
+                    <span className="block text-xs font-normal text-muted-foreground">{formatRupees(STANDARD_RATES[m].rate)}/{t(isHourly(m) ? 'unit.hr' : 'unit.acre')}</span>
                   </span>
                 </button>
               ))}

@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { PrismaClient, type AreaUnit, type Crop, type MachineType, type Role, type Season, type Unit } from "@prisma/client";
+import { PrismaClient, type Prisma, type AreaUnit, type Crop, type MachineType, type Role, type Season, type Unit } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
@@ -43,6 +43,7 @@ const machineTypes: MachineType[] = ["TRACTOR_ROTAVATOR", "SEED_DRILL", "HARVEST
 const seasons: Season[] = ["KHARIF", "RABI"];
 const rateByType: Record<MachineType, Record<Season, number>> = {
   TRACTOR_ROTAVATOR: { KHARIF: 1000, RABI: 1100 },
+  TRACTOR: { KHARIF: 800, RABI: 900 },
   SEED_DRILL: { KHARIF: 900, RABI: 1000 },
   HARVESTER: { KHARIF: 2000, RABI: 2200 },
   STRAW_REAPER: { KHARIF: 900, RABI: 1000 },
@@ -286,9 +287,9 @@ async function main() {
     skipDuplicates: true,
   });
 
-  for (const machineType of machineTypes) {
+  for (const machineType of [...machineTypes, "TRACTOR" as const]) {
     for (const season of seasons) {
-      const unit: Unit = machineType === "TRACTOR_ROTAVATOR" ? "HOUR" : "ACRE";
+      const unit: Unit = machineType === "TRACTOR_ROTAVATOR" || machineType === "TRACTOR" ? "HOUR" : "ACRE";
       await prisma.rateCard.upsert({
         where: { machineType_season: { machineType, season } },
         create: { id: seedId(`rate:${machineType}:${season}`), machineType, season, unit, rate: rateByType[machineType][season] },
@@ -766,7 +767,7 @@ async function main() {
 
   // ---------- Owner money: purchase prices, loan EMIs, subsidy ----------
 
-  const purchasePrices: Record<MachineType, number> = { TRACTOR_ROTAVATOR: 850000, SEED_DRILL: 95000, HARVESTER: 2400000, STRAW_REAPER: 300000 };
+  const purchasePrices: Record<MachineType, number> = { TRACTOR_ROTAVATOR: 850000, TRACTOR: 850000, SEED_DRILL: 95000, HARVESTER: 2400000, STRAW_REAPER: 300000 };
   for (const type of machineTypes) {
     await prisma.machine.updateMany({ where: { id: { in: machineRows.map((m) => m.id) }, type }, data: { purchasePrice: purchasePrices[type] } });
   }
@@ -854,6 +855,10 @@ async function main() {
   });
   await prisma.machine.updateMany({ where: { id: seedId("machine:tractor-8"), status: "AVAILABLE" }, data: { status: "BROKEN" } });
 
+  // ---------- Fuller demo: two months of finished work, the next ten days booked, tools out ----------
+  // Every row has a fixed id, so running the seed again adds nothing twice.
+  await seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs, machines, machinesByType, tools });
+
   console.log("Seed data is ready (safe to run again).");
 }
 
@@ -865,3 +870,283 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
+
+type DemoField = { id: string; farmerId: string; villageId: string; districtId: string; acres: number; crop: Crop };
+type DemoMachine = { id: string; name: string; type: MachineType; status: string; expectedLitresPerHour: unknown };
+
+/**
+ * A busy demo: about two months of finished jobs with bills and payments, the next ten days
+ * booked (lighter further out, so a live booking still finds a free machine), second fields
+ * for every third farmer, and tools out on rent with a few overdue.
+ */
+async function seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs, machines, machinesByType, tools }: {
+  ownerId: string;
+  operators: { id: string; name: string }[];
+  persistedFarmers: { id: string; name: string; phone: string }[];
+  fieldSpecs: DemoField[];
+  machines: DemoMachine[];
+  machinesByType: Map<MachineType, DemoMachine[]>;
+  tools: { id: string; code: string }[];
+}) {
+  const IST = 330 * 60_000;
+  const HISTORY_TOKEN = 1000;
+  const UPCOMING_TOKEN = 6000;
+  const TYPE_OFFSET: Record<MachineType, number> = { TRACTOR_ROTAVATOR: 0, TRACTOR: 1000, SEED_DRILL: 2000, HARVESTER: 3000, STRAW_REAPER: 4000 };
+  const nowIst = new Date(Date.now() + IST);
+  // A moment in IST, `offset` days from today (negative = past).
+  const istAt = (offset: number, hour: number, minute = 0) =>
+    new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() + offset, hour, minute) - IST);
+  const istDay = (date: Date) => new Date(date.getTime() + IST).toISOString().slice(0, 10);
+  const slotOf = (date: Date) => (new Date(date.getTime() + IST).getUTCHours() < 12 ? "AM" : "PM");
+  // A steady pseudo-random number in [0, 1) for a key, so every run plans the same days.
+  const roll = (key: string) => parseInt(createHash("sha256").update(key).digest("hex").slice(0, 8), 16) / 0x1_0000_0000;
+
+  // ---- Second fields: every third farmer farms two plots ----
+  const plotNames = ["Well field", "River field", "Road field", "Back field", "Temple field"];
+  const crops: Crop[] = ["WHEAT", "OTHER", "WHEAT", "SOYBEAN"];
+  const secondFields: DemoField[] = fieldSpecs.filter((_, index) => index % 3 === 1).map((field, index) => ({
+    id: seedId(`field2:${field.id}`),
+    farmerId: field.farmerId,
+    villageId: field.villageId,
+    districtId: field.districtId,
+    acres: Number((1 + (index % 6) * 0.75).toFixed(2)),
+    crop: crops[index % crops.length],
+  }));
+  await prisma.field.createMany({
+    data: secondFields.map((field, index) => ({
+      ...field,
+      name: plotNames[index % plotNames.length],
+      enteredValue: field.acres,
+      enteredUnit: "ACRE" as const,
+      cropName: field.crop === "OTHER" ? (index % 2 ? "Gram" : "Mustard") : null,
+      createdAt: daysAgo(90 - (index % 60)),
+    })),
+    skipDuplicates: true,
+  });
+  const allFields = [...fieldSpecs, ...secondFields];
+  const demoFarmerField = fieldSpecs[0]; // farmer 9700000000, the farmer-app demo login
+
+  // ---- Which machine, tractor and operator is already busy in which half-day ----
+  const existing = await prisma.booking.findMany({
+    where: { start: { not: null }, token: { lt: HISTORY_TOKEN }, status: { not: "CANCELLED" } },
+    select: { machineId: true, tractorId: true, operatorId: true, start: true },
+  });
+  const taken = new Set<string>();
+  const key = (id: string, date: Date) => `${id}:${istDay(date)}:${slotOf(date)}`;
+  for (const booking of existing) {
+    for (const id of [booking.machineId, booking.tractorId, booking.operatorId]) if (id) taken.add(key(id, booking.start!));
+  }
+  // The operator on leave (operators[1], tomorrow to three days out) gets no work then.
+  const onLeave = (operatorId: string, offset: number) => operatorId === operators[1]?.id && offset >= 1 && offset <= 3;
+
+  const tractors = (machinesByType.get("TRACTOR_ROTAVATOR") ?? []).filter((m) => m.status === "AVAILABLE");
+  const drills = machinesByType.get("SEED_DRILL") ?? [];
+  const reapers = machinesByType.get("STRAW_REAPER") ?? [];
+  const harvesters = (machinesByType.get("HARVESTER") ?? []).filter((m) => m.status === "AVAILABLE");
+  const rabiRate: Record<MachineType, number> = { TRACTOR_ROTAVATOR: 1100, TRACTOR: 900, SEED_DRILL: 1000, HARVESTER: 2200, STRAW_REAPER: 1000 };
+
+  type Plan = {
+    id: string; token: number; machineType: MachineType; machine: DemoMachine; tractorId: string | null;
+    operatorId: string; field: DemoField; start: Date; end: Date; unit: Unit; qty: number; offset: number;
+  };
+  const plans: Plan[] = [];
+  const tokens = new Map<string, number>();
+  let pick = 0;
+
+  const plan = (offset: number, machineType: MachineType, machine: DemoMachine, needsTractor: boolean, hour: number, chance: number) => {
+    if (roll(`${machine.id}:${offset}:${hour}`) >= chance) return;
+    const start = istAt(offset, hour, hour < 12 ? 30 : 0);
+    if (taken.has(key(machine.id, start))) return;
+    const tractor = needsTractor ? tractors.find((t) => !taken.has(key(t.id, start))) : null;
+    if (needsTractor && !tractor) return;
+    const ops = operators.filter((op) => !onLeave(op.id, offset) && !taken.has(key(op.id, start)));
+    if (!ops.length) return;
+    const operator = ops[(plans.length * 7 + (offset + 100) * 3) % ops.length];
+    pick += 1;
+    // The demo farmer gets one job about every two weeks, so the farmer app shows a history too.
+    const field = pick % 35 === 0 ? demoFarmerField : allFields[(pick * 37) % allFields.length];
+    const hourly = machineType === "TRACTOR_ROTAVATOR" || machineType === "TRACTOR";
+    const qty = hourly ? (machineType === "TRACTOR" ? 2 : 3) + Math.floor(roll(`q:${machine.id}:${offset}`) * (machineType === "TRACTOR" ? 3 : 4)) : Number(Math.max(1, field.acres).toFixed(2));
+    const hours = hourly ? qty : Math.min(5, Math.max(1, qty * 0.75));
+    // Each machine type gets its own number range, so two cards never show the same number.
+    const base = (offset < 0 ? HISTORY_TOKEN : UPCOMING_TOKEN) + TYPE_OFFSET[machineType];
+    const counterKey = `${machineType}:${base}`;
+    const token = base + (tokens.get(counterKey) ?? 0);
+    tokens.set(counterKey, token - base + 1);
+    for (const id of [machine.id, tractor?.id, operator.id]) if (id) taken.add(key(id, start));
+    plans.push({
+      id: seedId(`more-booking:${machineType}:${token}`), token, machineType, machine, tractorId: tractor?.id ?? null,
+      operatorId: operator.id, field, start, end: new Date(start.getTime() + hours * 3_600_000),
+      unit: hourly ? "HOUR" : "ACRE", qty, offset,
+    });
+  };
+
+  const day = (offset: number, chance: number) => {
+    for (const t of tractors) plan(offset, "TRACTOR_ROTAVATOR", t, false, 7, chance);
+    for (const d of drills) plan(offset, "SEED_DRILL", d, true, 13, chance * 0.8);
+    // Straw reapers follow the harvest, so only past work: none is booked ahead in sowing time.
+    if (offset < 0) for (const r of reapers) plan(offset, "STRAW_REAPER", r, true, 14, chance * 0.5);
+    for (const h of harvesters) plan(offset, "HARVESTER", h, false, 8, chance * 0.4);
+    // Some farmers take the tractor alone in the afternoon, for a trolley or their own implement.
+    for (const t of tractors) plan(offset, "TRACTOR", t, false, 15, chance * 0.3);
+  };
+  for (let offset = -60; offset <= -7; offset++) day(offset, 0.6);
+  // Today and the next ten days: full near the start, lighter further out.
+  for (let offset = 0; offset <= 10; offset++) day(offset, offset <= 2 ? 0.75 : Math.max(0.25, 0.65 - offset * 0.05));
+
+  // Gautham (the operator demo login) has a morning and an afternoon job today and tomorrow.
+  const gautham = operators.find((op) => op.name === "Gautham");
+  if (gautham) {
+    for (const offset of [0, 1]) {
+      for (const slot of ["AM", "PM"]) {
+        const inSlot = plans.filter((p) => p.offset === offset && slotOf(p.start) === slot);
+        if (inSlot.some((p) => p.operatorId === gautham.id) || taken.has(`${gautham.id}:${istDay(istAt(offset, slot === "AM" ? 7 : 13))}:${slot}`)) continue;
+        const swap = inSlot[0];
+        if (!swap) continue;
+        swap.operatorId = gautham.id;
+        taken.add(key(gautham.id, swap.start));
+      }
+    }
+  }
+
+  const now = Date.now();
+  const statusOf = (p: Plan) => (p.end.getTime() <= now ? "DONE" : p.start.getTime() <= now ? "IN_PROGRESS" : "CONFIRMED");
+
+  // Rows an earlier run of this demo made that today's plan no longer has (other days, older numbers) go first,
+  // so a re-run never leaves two bookings on one slot.
+  const keep = new Set(plans.map((p) => p.id));
+  const stale = await prisma.booking.findMany({
+    where: { token: { gte: HISTORY_TOKEN }, season: "RABI", createdBy: ownerId, id: { notIn: [...keep] } },
+    select: { id: true, job: { select: { id: true } } },
+  });
+  if (stale.length) {
+    const staleJobs = stale.flatMap((b) => (b.job ? [b.job.id] : []));
+    await prisma.ledgerEntry.deleteMany({ where: { OR: [{ refType: "Job", refId: { in: staleJobs } }, { id: { in: stale.flatMap((b) => [seedId(`more-ledger:charge:${b.id}`), seedId(`more-ledger:pay:${b.id}`)]) } }] } });
+    await prisma.dieselLog.deleteMany({ where: { jobId: { in: staleJobs } } });
+    await prisma.booking.updateMany({ where: { suggestedFromJobId: { in: staleJobs } }, data: { suggestedFromJobId: null } });
+    await prisma.job.deleteMany({ where: { id: { in: staleJobs } } });
+    await prisma.booking.deleteMany({ where: { id: { in: stale.map((b) => b.id) } } });
+  }
+
+  await prisma.booking.createMany({
+    data: plans.map((p) => ({
+      id: p.id, token: p.token, season: "RABI" as const, farmerId: p.field.farmerId, fieldId: p.field.id, crop: p.field.crop,
+      machineType: p.machineType, machineId: p.machine.id, tractorId: p.tractorId, operatorId: p.operatorId,
+      start: p.start, end: p.end, travelMinutesBefore: 20, unit: p.unit, rate: rabiRate[p.machineType], estQty: p.qty,
+      status: statusOf(p), createdBy: ownerId, createdAt: new Date(p.start.getTime() - (2 + (p.token % 5)) * 86_400_000),
+    })),
+    skipDuplicates: true,
+  });
+
+  // Jobs: finished ones with meter readings and a farmer sign-off; today's running one only started.
+  const farmerName = new Map(persistedFarmers.map((f) => [f.id, f.name]));
+  const started = plans.filter((p) => statusOf(p) !== "CONFIRMED");
+  await prisma.job.createMany({
+    data: started.map((p, index) => {
+      const done = statusOf(p) === "DONE";
+      const hours = (p.end.getTime() - p.start.getTime()) / 3_600_000;
+      const startMeter = 1200 + index * 6;
+      return {
+        id: seedId(`more-job:${p.id}`), bookingId: p.id, startMeter, startedAt: p.start,
+        endMeter: done ? Number((startMeter + hours).toFixed(2)) : null,
+        endedAt: done ? p.end : null,
+        acresDone: done ? p.field.acres : null,
+        confirmMethod: done ? (index % 3 ? "ON_SCREEN" as const : "OTP" as const) : null,
+        confirmedByName: done ? farmerName.get(p.field.farmerId) : null,
+        confirmedAt: done ? p.end : null,
+        createdAt: p.start,
+      };
+    }),
+    skipDuplicates: true,
+  });
+  const finished = started.filter((p) => statusOf(p) === "DONE");
+  await prisma.dieselLog.createMany({
+    data: finished.map((p, index) => {
+      const fuel = machines.find((m) => m.id === (p.tractorId ?? p.machine.id))!;
+      const hours = (p.end.getTime() - p.start.getTime()) / 3_600_000;
+      // Within 10% of what the hours need; about one fill in forty is well over, for the flag list.
+      const spread = index % 40 === 39 ? 1.35 : 0.92 + roll(`fuel:${p.id}`) * 0.14;
+      const litres = Number((hours * Number(fuel.expectedLitresPerHour ?? 5) * spread).toFixed(2));
+      // Filled after the job ends, so the fill is checked against that job's hours.
+      return { id: seedId(`more-diesel:${p.id}`), machineId: fuel.id, jobId: seedId(`more-job:${p.id}`), litres, amount: Math.round(litres * 100), photoUrl: null, at: new Date(p.end.getTime() + 15 * 60_000) };
+    }),
+    skipDuplicates: true,
+  });
+
+  // Bills and payments: most pay in full within a few days, some pay part, some still owe.
+  const ledger: Prisma.LedgerEntryCreateManyInput[] = [];
+  finished.forEach((p, index) => {
+    const jobId = seedId(`more-job:${p.id}`);
+    const amount = Math.round(rabiRate[p.machineType] * p.qty);
+    const charge = { farmerId: p.field.farmerId, refType: "Job", refId: jobId };
+    ledger.push({ id: seedId(`more-ledger:charge:${p.id}`), ...charge, kind: "CHARGE", amount, dueDate: new Date(p.end.getTime() + 30 * 86_400_000), note: `${p.machine.name}${p.machineType === "TRACTOR" ? " (tractor only)" : ""}, ${p.unit === "HOUR" ? `${p.qty} hours` : `${p.qty} acres`}`, createdAt: p.end });
+    const r = roll(`pay:${p.id}`);
+    const paidAt = new Date(Math.min(now - 3_600_000, p.end.getTime() + Math.floor(r * 4) * 86_400_000 + 2 * 3_600_000));
+    if (r < 0.72) {
+      ledger.push({ id: seedId(`more-ledger:pay:${p.id}`), ...charge, kind: "PAYMENT", amount, method: index % 3 ? "UPI" : "CASH", note: index % 3 ? "Paid by UPI" : "Paid in cash to the operator", createdAt: paidAt });
+    } else if (r < 0.84) {
+      ledger.push({ id: seedId(`more-ledger:pay:${p.id}`), ...charge, kind: "PAYMENT", amount: Math.round(amount / 2), method: "CASH", note: "Part payment, rest after the mandi sale", createdAt: paidAt });
+    }
+  });
+
+  // ---- Tools: ten came back earlier, eight are out now and three of those are late ----
+  const free = tools.slice(4);
+  const rentals: { id: string; toolId: string; farmerId: string; days: number; outAt: Date; dueAt: Date; inAt: Date | null; lateDays: number; lateFee: number; damage: number; refund: number | null; rent: number; inCondition: string | null }[] = [];
+  free.slice(0, 18).forEach((tool, index) => {
+    const farmer = persistedFarmers[(index * 11 + 3) % persistedFarmers.length];
+    const days = 3 + (index % 5);
+    const out = index < 10;
+    const outAt = out ? istAt(-(5 + index * 4), 9) : istAt(index >= 15 ? -(days + 2 + (index - 15) * 2) : -(index - 9), 10);
+    const dueAt = new Date(outAt.getTime() + days * 86_400_000);
+    if (out) {
+      const late = index % 4 === 0 ? 1 + (index % 3) : 0;
+      const damage = index === 6 ? 250 : 0;
+      const inAt = new Date(dueAt.getTime() + late * 86_400_000);
+      rentals.push({ id: seedId(`more-rental:${tool.code}:back`), toolId: tool.id, farmerId: farmer.id, days, outAt, dueAt, inAt, lateDays: late, lateFee: late * 300, damage, refund: 1000 - damage, rent: days * 300, inCondition: damage ? "Damaged: leaking hose" : "Good" });
+    } else {
+      rentals.push({ id: seedId(`more-rental:${tool.code}:out`), toolId: tool.id, farmerId: farmer.id, days, outAt, dueAt, inAt: null, lateDays: 0, lateFee: 0, damage: 0, refund: null, rent: days * 300, inCondition: null });
+    }
+  });
+  await prisma.toolRental.createMany({
+    data: rentals.map((r) => ({ ...r, outCondition: "Good", outPhoto: photo, inPhoto: r.inAt ? photo : null, deposit: 1000, createdAt: r.outAt })),
+    skipDuplicates: true,
+  });
+  const outNow = rentals.filter((r) => !r.inAt).map((r) => r.toolId);
+  await prisma.tool.updateMany({ where: { id: { in: outNow } }, data: { status: "OUT" } });
+  for (const r of rentals) {
+    const ref = { farmerId: r.farmerId, refType: "ToolRental", refId: r.id };
+    const code = tools.find((t) => t.id === r.toolId)!.code;
+    ledger.push(
+      { id: seedId(`more-ledger:deposit:${r.id}`), ...ref, kind: "DEPOSIT", amount: 1000, note: `${code}, deposit`, createdAt: r.outAt },
+      { id: seedId(`more-ledger:rent:${r.id}`), ...ref, kind: "CHARGE", amount: r.rent, note: `${code}, ${r.days} days rent`, createdAt: r.outAt },
+    );
+    if (r.inAt) {
+      ledger.push({ id: seedId(`more-ledger:refund:${r.id}`), ...ref, kind: "REFUND", amount: r.refund!, note: "Deposit refunded", createdAt: r.inAt });
+      if (r.lateFee) ledger.push({ id: seedId(`more-ledger:late:${r.id}`), ...ref, kind: "LATE_FEE", amount: r.lateFee, note: "Late return fee", createdAt: r.inAt });
+      if (r.damage) ledger.push({ id: seedId(`more-ledger:damage:${r.id}`), ...ref, kind: "DAMAGE", amount: r.damage, note: "Damage withheld from deposit", createdAt: r.inAt });
+      ledger.push({ id: seedId(`more-ledger:rentpay:${r.id}`), ...ref, kind: "PAYMENT", amount: r.rent + r.lateFee, method: "CASH", note: "Tool rent paid on return", createdAt: r.inAt });
+    }
+  }
+  await prisma.ledgerEntry.createMany({ data: ledger, skipDuplicates: true });
+
+  // ---- Calls waiting for a call back today, so the Requests inbox has work in it ----
+  const callers = [
+    { source: "MISSED_CALL" as const, hoursAgo: 0.5, note: null, machineType: null },
+    { source: "WHATSAPP_VOICE" as const, hoursAgo: 1, note: "Wants a seed drill for 4 bigha wheat this week", machineType: "SEED_DRILL" as const },
+    { source: "MISSED_CALL" as const, hoursAgo: 2, note: null, machineType: null },
+    { source: "CALL" as const, hoursAgo: 3, note: "Asked the rotavator rate for 6 hours", machineType: "TRACTOR_ROTAVATOR" as const },
+    { source: "WALK_IN" as const, hoursAgo: 5, note: "Needs the straw reaper after the harvest", machineType: "STRAW_REAPER" as const },
+    { source: "SARPANCH" as const, hoursAgo: 7, note: "Sarpanch asks for five farmers in one village", machineType: "TRACTOR_ROTAVATOR" as const },
+    { source: "MISSED_CALL" as const, hoursAgo: 9, note: null, machineType: null },
+  ];
+  await prisma.request.createMany({
+    data: callers.map((c, index) => {
+      const farmer = persistedFarmers[(index * 17 + 5) % persistedFarmers.length];
+      return { id: seedId(`more-request:${index}`), source: c.source, phone: farmer.phone, farmerId: farmer.id, note: c.note, machineType: c.machineType, status: index === 6 ? "CALLED_BACK" as const : "NEW" as const, calledBackAt: index === 6 ? new Date(now - 4 * 3_600_000) : null, createdAt: new Date(now - c.hoursAgo * 3_600_000) };
+    }),
+    skipDuplicates: true,
+  });
+
+  const upcoming = plans.filter((p) => statusOf(p) === "CONFIRMED").length;
+  console.log(`Fuller demo: ${finished.length} finished jobs, ${started.length - finished.length} running, ${upcoming} coming bookings, ${secondFields.length} second fields, ${rentals.length} tool rentals.`);
+}

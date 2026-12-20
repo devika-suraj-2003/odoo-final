@@ -43,8 +43,8 @@ const paid = new Set<Id>()
 const settings: Settings = {
   season: 'KHARIF',
   rates: {
-    KHARIF: { TRACTOR_ROTAVATOR: STANDARD_RATES.TRACTOR_ROTAVATOR.rate, SEED_DRILL: STANDARD_RATES.SEED_DRILL.rate, HARVESTER: STANDARD_RATES.HARVESTER.rate, STRAW_REAPER: STANDARD_RATES.STRAW_REAPER.rate },
-    RABI: { TRACTOR_ROTAVATOR: 1100, SEED_DRILL: 1000, HARVESTER: 2200, STRAW_REAPER: 1000 },
+    KHARIF: { TRACTOR_ROTAVATOR: STANDARD_RATES.TRACTOR_ROTAVATOR.rate, TRACTOR: STANDARD_RATES.TRACTOR.rate, SEED_DRILL: STANDARD_RATES.SEED_DRILL.rate, HARVESTER: STANDARD_RATES.HARVESTER.rate, STRAW_REAPER: STANDARD_RATES.STRAW_REAPER.rate },
+    RABI: { TRACTOR_ROTAVATOR: 1100, TRACTOR: 900, SEED_DRILL: 1000, HARVESTER: 2200, STRAW_REAPER: 1000 },
   },
   toolRate: 300, deposit: TOOL_DEPOSIT, rainThreshold: RAIN_THRESHOLD_MM,
   bigha: mock.districts.map((d) => ({ districtId: d.id, name: d.name, acresPerBigha: d.bighaToAcre })),
@@ -82,6 +82,7 @@ function mockSeason(days: number): Booking[] {
   const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280)
   const shape: Record<MachineType, (d: number) => number> = {
     TRACTOR_ROTAVATOR: (d) => 38 + 46 * Math.exp(-((d - 8) ** 2) / 14),
+    TRACTOR: (d) => 14 + 10 * Math.exp(-((d - 10) ** 2) / 20),
     SEED_DRILL: (d) => 12 + 44 * Math.exp(-((d - 10) ** 2) / 8),
     HARVESTER: (d) => 3 + 10 * Math.exp(-((d - 22) ** 2) / 10),
     STRAW_REAPER: (d) => 2 + 19 * Math.exp(-((d - 24) ** 2) / 6),

@@ -1,6 +1,6 @@
 // Who is busy when. Holds the clash rule and the next-free search, so every screen uses the same rule.
 import { Prisma, type BookingStatus, type MachineStatus, type MachineType } from "@prisma/client";
-import { DEFAULT_TRAVEL_MINUTES, NEEDS_TRACTOR, NEXT_FREE_DAYS, SLOT_STEP_MINUTES, WORKING_HOURS } from "../lib/config";
+import { DEFAULT_TRAVEL_MINUTES, fleetType, NEEDS_TRACTOR, NEXT_FREE_DAYS, SLOT_STEP_MINUTES, WORKING_HOURS } from "../lib/config";
 import { HttpError } from "../lib/errors";
 import type { Db } from "../lib/prisma";
 import { addMinutes, DAY, HOUR, istDay, MINUTE } from "../lib/time";
@@ -88,7 +88,8 @@ export function nextOpening(at: Date) {
 
 const byName = (a: Resource, b: Resource) => a.name.localeCompare(b.name, "en", { numeric: true });
 
-async function findMachines(tx: Db, type: MachineType, id: string | null | undefined, part: Part) {
+async function findMachines(tx: Db, bookedType: MachineType, id: string | null | undefined, part: Part) {
+  const type = fleetType(bookedType);
   const rows = await tx.machine.findMany({ where: id ? { id } : { type }, select: { id: true, type: true } });
   if (!rows.length) throw new HttpError(404, id ? `${part} not found` : `There is no ${type} yet`, { [`${part}Id`]: "not found" });
   if (rows.some((m) => m.type !== type)) {

@@ -50,6 +50,8 @@ enum Crop {
 
 enum MachineType {
   TRACTOR_ROTAVATOR
+  /// A tractor on its own (trolley, haulage, the farmer's own implement). Booked by the hour on a TRACTOR_ROTAVATOR machine.
+  TRACTOR
   SEED_DRILL
   HARVESTER
   STRAW_REAPER

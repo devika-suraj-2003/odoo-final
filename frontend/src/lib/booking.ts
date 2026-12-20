@@ -4,15 +4,15 @@ import type { MachineType, Unit } from '@/types'
 /** Seed drill and straw reaper are pulled by a tractor, so both must be free. */
 export const NEEDS_TRACTOR: MachineType[] = ['SEED_DRILL', 'STRAW_REAPER']
 /** Rough work speed, used to block the right length of time on the schedule. */
-export const HOURS_PER_ACRE: Record<MachineType, number> = { TRACTOR_ROTAVATOR: 1, SEED_DRILL: 0.75, HARVESTER: 1, STRAW_REAPER: 0.75 }
+export const HOURS_PER_ACRE: Record<MachineType, number> = { TRACTOR_ROTAVATOR: 1, TRACTOR: 1, SEED_DRILL: 0.75, HARVESTER: 1, STRAW_REAPER: 0.75 }
 /** Gap kept between two jobs for the machine to drive to the next village. */
 export const TRAVEL_MINUTES = 30
 export const RAIN_THRESHOLD_MM = 100
 
 export const workHours = (type: MachineType, unit: Unit, qty: number) => (unit === 'HOUR' ? qty : qty * HOURS_PER_ACRE[type])
 
-const MACHINE_HI: Record<MachineType, string> = { TRACTOR_ROTAVATOR: 'ट्रैक्टर-रोटावेटर', SEED_DRILL: 'सीड ड्रिल', HARVESTER: 'हार्वेस्टर', STRAW_REAPER: 'स्ट्रॉ रीपर' }
-const MACHINE_EN: Record<MachineType, string> = { TRACTOR_ROTAVATOR: 'tractor with rotavator', SEED_DRILL: 'seed drill', HARVESTER: 'harvester', STRAW_REAPER: 'straw reaper' }
+const MACHINE_HI: Record<MachineType, string> = { TRACTOR_ROTAVATOR: 'ट्रैक्टर-रोटावेटर', TRACTOR: 'सिर्फ ट्रैक्टर', SEED_DRILL: 'सीड ड्रिल', HARVESTER: 'हार्वेस्टर', STRAW_REAPER: 'स्ट्रॉ रीपर' }
+const MACHINE_EN: Record<MachineType, string> = { TRACTOR_ROTAVATOR: 'tractor with rotavator', TRACTOR: 'tractor only', SEED_DRILL: 'seed drill', HARVESTER: 'harvester', STRAW_REAPER: 'straw reaper' }
 
 function timeHi(d: Date) {
   const h = d.getHours()

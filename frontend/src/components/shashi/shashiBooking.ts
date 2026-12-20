@@ -6,7 +6,7 @@ import type { MachineType } from '@/types'
 export type BookingAsk = { type?: MachineType; date?: string; time?: string }
 
 const BOOK_WORDS = /\bbook|booking|बुक|बुकिंग|chahiye|चाहिए|chaiye|lagwa|लगवा|bhej|भेज|मंगा|manga|ਬੁੱਕ|ਚਾਹੀਦਾ|need|want|send/i
-const MACHINE_WORDS = /tractor|rota|seed\s*drill|drill|harvest|reaper|straw|ट्रैक्टर|ट्रेक्टर|रोटा|सीड|ड्रिल|हार्वेस्टर|हारवेस्टर|कटाई|रीपर|स्ट्रॉ|भूसा|बुवाई|जुताई|ਟਰੈਕਟਰ/i
+const MACHINE_WORDS = /tractor|trolley|ट्रॉली|rota|seed\s*drill|drill|harvest|reaper|straw|ट्रैक्टर|ट्रेक्टर|रोटा|सीड|ड्रिल|हार्वेस्टर|हारवेस्टर|कटाई|रीपर|स्ट्रॉ|भूसा|बुवाई|जुताई|ਟਰੈਕਟਰ/i
 
 const MONTHS: [RegExp, number][] = [
   [/jan|जनवरी/i, 0], [/feb|फ़रवरी|फरवरी/i, 1], [/mar(?!wari)|मार्च/i, 2], [/apr|अप्रैल/i, 3], [/may|मई/i, 4], [/jun|जून/i, 5],

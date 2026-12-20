@@ -20,7 +20,7 @@ const PEEK_KEY = 'dharti.shashi.peeked'
 const WAKE_KEY = 'dharti.ramu.wake'
 /** Male voices on Windows, Android, Mac and Chrome, so Ramu sounds like a man. */
 const MALE_VOICE = /male|hemant|madhur|ravi|prabhat|rishi|aarav|kunal|arjun|google.*(hi-in|हिन्दी).*-b|ਪੁਰਸ਼|पुरुष/i
-const MACHINES: MachineType[] = ['TRACTOR_ROTAVATOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
+const MACHINES: MachineType[] = ['TRACTOR_ROTAVATOR', 'TRACTOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
 /**
  * "Hey Ramu" as browsers write it down in English, Hindi and Punjabi, with the usual mis-hearings
  * (raamu, ramoo, ram you, रामु, हे राम). A bare "Ram" only counts after "hey", so "Ram Ram" greetings do not wake him.
@@ -361,7 +361,8 @@ export function ShashiAssistant() {
           reply = (await Promise.all([ask(history, lang, page, serverDown), delay]))[0]
         } else {
           const next: Draft = { ...(draftRef.current ?? {}), ...known }
-          if (known.time || known.date) delete next.start
+          // A new day, time or machine needs a fresh free slot.
+          if (known.time || known.date || (known.type && known.type !== draftRef.current?.type)) delete next.start
           reply = (await Promise.all([bookingStep(next), delay]))[0]
         }
       } else {
@@ -426,7 +427,7 @@ export function ShashiAssistant() {
       draftRef.current = null
       const e = toApiError(err)
       if (e.status === 401) return { text: t('shashi.b.login'), emotion: 'worried' }
-      return { text: e.error, emotion: 'sad' }
+      return { text: friendlyError(e), emotion: 'sad', go: '/kisan/book' }
     }
   }
 
@@ -446,8 +447,14 @@ export function ShashiAssistant() {
         return { text: t('shashi.b.taken', { when: when(slot.start) }), emotion: 'worried', chips: [{ label: t('shashi.b.bookAt', { when: when(slot.start) }), patch: { start: slot.start } }] }
       }
       draftRef.current = null
-      return { text: e.error, emotion: 'sad' }
+      return { text: friendlyError(e), emotion: 'sad', go: '/kisan/book' }
     }
+  }
+
+  /** A clear reason a farmer can act on (taken, no rate, too late), never a raw "Validation failed" or server error. */
+  function friendlyError(e: { status?: number; error: string }) {
+    if (!e.status || e.status >= 500 || e.status === 400) return t('shashi.b.failed')
+    return e.error
   }
 
   const pickChip = async (chip: Chip) => {
@@ -634,13 +641,14 @@ export function ShashiAssistant() {
 
   const textOf = (m: Msg) => (typing?.id === m.id ? m.text.slice(0, typing.shown) : m.text)
   const greeting = msgs[0]
+  // Above the operator's bottom bar on phones and tablets; laptops have the sidebar instead.
   const lifted = page.startsWith('/op')
   const faceTalking = talking && !busy
 
   return (
     <div data-print-hide className="print:hidden">
       {!open && (
-        <div className={`fixed right-4 z-[70] flex items-end gap-2 sm:right-6 ${lifted ? 'bottom-28' : 'bottom-4 sm:bottom-6'}`}>
+        <div className={`fixed right-4 z-[70] flex items-end gap-2 sm:right-6 ${lifted ? 'bottom-28 lg:bottom-6' : 'bottom-4 sm:bottom-6'}`}>
           {peek && (
             <button type="button" onClick={start} className="shashi-peek mb-3 max-w-[200px] rounded-2xl rounded-br-sm bg-white px-3.5 py-2 text-left text-sm font-medium text-stone-800 shadow-lg ring-1 ring-black/5">
               {t('shashi.peek')}
@@ -665,7 +673,7 @@ export function ShashiAssistant() {
         <section
           role="dialog"
           aria-labelledby="shashi-title"
-          className={`shashi-panel fixed inset-x-2 bottom-2 z-[70] flex flex-col overflow-hidden rounded-3xl bg-[#fffdf7] shadow-[0_24px_60px_-12px_rgb(40_30_10/.45)] ring-1 ring-black/10 sm:inset-x-auto sm:right-6 sm:w-[384px] ${lifted ? 'sm:bottom-28' : 'sm:bottom-6'} h-[min(620px,calc(100dvh-1rem))]`}
+          className={`shashi-panel fixed inset-x-2 bottom-2 z-[70] flex flex-col overflow-hidden rounded-3xl bg-[#fffdf7] shadow-[0_24px_60px_-12px_rgb(40_30_10/.45)] ring-1 ring-black/10 sm:inset-x-auto sm:right-6 sm:w-[384px] ${lifted ? 'sm:bottom-28 sm:h-[min(620px,calc(100dvh-8rem))] lg:bottom-6 lg:h-[min(620px,calc(100dvh-2rem))]' : 'sm:bottom-6 sm:h-[min(620px,calc(100dvh-2rem))]'} h-[min(620px,calc(100dvh-1rem))]`}
         >
           <header className="flex items-center gap-3 bg-gradient-to-r from-[#1b5e37] to-[#2c7a49] px-4 py-3 text-white">
             <div className={`shashi-head-slot shrink-0 transition-all duration-500 ${phase === 'chat' ? 'size-14 opacity-100' : 'size-0 opacity-0'}`}>

@@ -5,7 +5,7 @@
 export type Id = string | number
 
 export type Role = 'OWNER' | 'MANAGER' | 'OPERATOR' | 'MECHANIC'
-export type MachineType = 'TRACTOR_ROTAVATOR' | 'SEED_DRILL' | 'HARVESTER' | 'STRAW_REAPER'
+export type MachineType = 'TRACTOR_ROTAVATOR' | 'TRACTOR' | 'SEED_DRILL' | 'HARVESTER' | 'STRAW_REAPER'
 export type MachineStatus = 'AVAILABLE' | 'BUSY' | 'BROKEN' | 'SERVICE'
 export type BookingStatus = 'REQUESTED' | 'WAITING_RAIN' | 'CONFIRMED' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED'
 export type RequestSource = 'CALL' | 'MISSED_CALL' | 'WHATSAPP_VOICE' | 'WALK_IN' | 'SARPANCH' | 'WEB'
@@ -79,10 +79,16 @@ export interface FarmerDetail extends Farmer {
 
 export const STANDARD_RATES: Record<MachineType, { rate: number; unit: Unit }> = {
   TRACTOR_ROTAVATOR: { rate: 1000, unit: 'HOUR' },
+  TRACTOR: { rate: 800, unit: 'HOUR' },
   SEED_DRILL: { rate: 900, unit: 'ACRE' },
   HARVESTER: { rate: 2000, unit: 'ACRE' },
   STRAW_REAPER: { rate: 900, unit: 'ACRE' },
 }
+
+/** Booked by the hour: the tractor, with or without the rotavator. */
+export const isHourly = (type: MachineType) => type === 'TRACTOR_ROTAVATOR' || type === 'TRACTOR'
+/** The machines a booking type runs on: tractor-only bookings take one of the tractors. */
+export const fleetType = (type: MachineType): MachineType => (type === 'TRACTOR' ? 'TRACTOR_ROTAVATOR' : type)
 
 export interface Machine {
   id: Id

@@ -29,7 +29,7 @@ export function DieselLog() {
               <div className="mb-5 grid gap-4 sm:grid-cols-3">
                 <StatCard label={t('dlog.litres')} value={`${Math.round(fills.reduce((s, f) => s + f.litres, 0) * 10) / 10} L`} icon={Droplets} tone="sky" />
                 <StatCard label={t('dlog.spent')} value={formatRupees(fills.reduce((s, f) => s + f.amount, 0))} icon={IndianRupee} tone="green" />
-                <StatCard label={t('dlog.flagged')} value={String(flagged.length)} icon={AlertTriangle} tone="amber" hint={t('dlog.extra', { n: String(extra) })} />
+                <StatCard label={t('dlog.flagged')} value={String(flagged.length)} icon={AlertTriangle} tone="amber" hint={t('dlog.extra', { n: String(Math.round(extra)) })} />
               </div>
               <Card className="gap-0 py-0">
                 <div className="border-b p-4">

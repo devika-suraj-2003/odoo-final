@@ -10,6 +10,7 @@ export interface Translated {
 
 export const machineLabel: Record<MachineType, Translated> = {
   TRACTOR_ROTAVATOR: { hi: "ट्रैक्टर-रोटावेटर", en: "tractor with rotavator" },
+  TRACTOR: { hi: "सिर्फ ट्रैक्टर", en: "tractor only" },
   SEED_DRILL: { hi: "सीड ड्रिल", en: "seed drill" },
   HARVESTER: { hi: "हार्वेस्टर", en: "harvester" },
   STRAW_REAPER: { hi: "स्ट्रॉ रीपर", en: "straw reaper" },

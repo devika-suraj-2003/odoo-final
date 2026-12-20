@@ -38,7 +38,11 @@ const MACHINES: [MachineType, RegExp][] = [
   ['SEED_DRILL', /seed\s*drill|सीड|ड्रिल|बुवाई|बुआई|बोवनी|buvai|buai|bowni|sowing/i],
   ['HARVESTER', /harvester|हार्वेस्टर|हारवेस्टर|कटाई|katai|harvest/i],
   ['STRAW_REAPER', /straw|reaper|स्ट्रॉ|स्ट्रा|रीपर|भूसा|bhusa/i],
-  ['TRACTOR_ROTAVATOR', /rota|रोटा|tractor|ट्रैक्टर|ट्रेक्टर|जुताई|jutai/i],
+  // "just the tractor", "sirf tractor", "tractor without rotavator", "trolley": the tractor alone.
+  ['TRACTOR', /(only|just|alone|sirf|bas|akela|kewal|keval|bina|without|सिर्फ|केवल|अकेला|बस|बिना)\W+(?:\w+\W+){0,2}?(tractor|ट्रैक्टर|ट्रेक्टर)|(tractor|ट्रैक्टर|ट्रेक्टर)\W+(?:\w+\W+){0,1}?(only|alone|akela|sirf|without|bina|सिर्फ|अकेला|बिना|ही)|trolley|ट्रॉली|ट्राली/i],
+  ['TRACTOR_ROTAVATOR', /rota|रोटा|जुताई|jutai|tilling/i],
+  // Plain "tractor" with no rotavator word is the tractor alone.
+  ['TRACTOR', /tractor|ट्रैक्टर|ट्रेक्टर|ਟਰੈਕਟਰ/i],
 ]
 
 const HINDI_NUM: Record<string, number> = {

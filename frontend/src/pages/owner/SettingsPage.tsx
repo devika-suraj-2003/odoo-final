@@ -12,9 +12,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useT } from '@/i18n/I18nProvider'
 import { cn } from '@/lib/utils'
-import type { MachineType } from '@/types'
+import { isHourly, type MachineType } from '@/types'
 
-const TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
+const TYPES: MachineType[] = ['TRACTOR_ROTAVATOR', 'TRACTOR', 'SEED_DRILL', 'HARVESTER', 'STRAW_REAPER']
 
 export function SettingsPage() {
   const { t } = useT()
@@ -55,7 +55,7 @@ function Form({ initial }: { initial: Settings }) {
           <span /><span className="font-medium">{t('set.KHARIF')}</span><span className="font-medium">{t('set.RABI')}</span>
           {TYPES.map((ty) => (
             <div key={ty} className="contents">
-              <span className="flex items-center gap-2"><MachineIcon type={ty} /> {t(`machine.${ty}`)} <span className="text-xs text-muted-foreground">/{t(ty === 'TRACTOR_ROTAVATOR' ? 'unit.hr' : 'unit.acre')}</span></span>
+              <span className="flex items-center gap-2"><MachineIcon type={ty} /> {t(`machine.${ty}`)} <span className="text-xs text-muted-foreground">/{t(isHourly(ty) ? 'unit.hr' : 'unit.acre')}</span></span>
               {(['KHARIF', 'RABI'] as const).map((se) => (
                 <Input key={se} type="number" min={1} value={s.rates[se][ty]} aria-label={`${ty} ${se}`} onChange={(e) => setS({ ...s, rates: { ...s.rates, [se]: { ...s.rates[se], [ty]: num(e.target.value) } } })} />
               ))}

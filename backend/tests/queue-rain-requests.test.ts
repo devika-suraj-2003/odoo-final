@@ -281,7 +281,7 @@ it("shows the public board without a login and without names", async () => {
   const res = await request(app).get("/api/queue");
   expect(res.status).toBe(200);
   expect(res.body.queues.map((q: { machineType: string }) => q.machineType).sort()).toEqual(
-    ["HARVESTER", "SEED_DRILL", "STRAW_REAPER", "TRACTOR_ROTAVATOR"],
+    ["HARVESTER", "SEED_DRILL", "STRAW_REAPER", "TRACTOR", "TRACTOR_ROTAVATOR"],
   );
   const drills = res.body.queues.find((q: { machineType: string }) => q.machineType === "SEED_DRILL");
   expect(drills.waiting).toContainEqual({ token, season: "KHARIF", villageName: tag, reason: "RAIN" });

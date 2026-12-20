@@ -25,7 +25,7 @@ export function KisanHome() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader title={t('kisan.hello', { name: m?.name ?? '' })} description={m ? `${m.village.name} · ${t('kisan.fieldsCount', { n: String(m.fields.length) })}` : undefined} />
+        <PageHeader title={t('kisan.hello', { name: m?.name ?? '' })} description={m ? `${m.village.name} · ${(m.fields.length === 1 ? t('kisan.fieldCount1') : t('kisan.fieldsCount', { n: String(m.fields.length) }))}` : undefined} />
         <Button asChild size="lg" className="h-12 px-6 text-base"><Link to="/kisan/book"><PlusCircle className="size-5" /> {t('kisan.bookCta')}</Link></Button>
       </div>
 

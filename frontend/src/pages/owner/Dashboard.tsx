@@ -14,7 +14,7 @@ import { useT } from '@/i18n/I18nProvider'
 import { formatRupees } from '@/lib/units'
 import { cn } from '@/lib/utils'
 
-const TYPE_COLOR = { TRACTOR_ROTAVATOR: '#2e6f40', SEED_DRILL: '#68ba7f', HARVESTER: '#c05800', STRAW_REAPER: '#713600' }
+const TYPE_COLOR = { TRACTOR_ROTAVATOR: '#2e6f40', TRACTOR: '#4a8f5c', SEED_DRILL: '#68ba7f', HARVESTER: '#c05800', STRAW_REAPER: '#713600' }
 // Axis label: ₹750, ₹1.5k, ₹12k, ₹1.2L
 const short = (n: number) => {
   if (n >= 100000) return `₹${+(n / 100000).toFixed(1)}L`
