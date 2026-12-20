@@ -464,3 +464,29 @@ export const cancelBooking = (id: string, reason: string, userId: string) =>
     await tx.auditLog.create({ data: { userId, action: "BOOKING_CANCELLED", entity: "Booking", entityId: id, reason } });
     return loadBooking(tx, id);
   });
+
+export interface FreeSlotsInput {
+  machineType: MachineType;
+  /** The day, YYYY-MM-DD in India time */
+  date: string;
+  villageId: string;
+  estQty: number;
+}
+
+/** Every start time on that day with a machine (and tractor) and an operator all free, so only these are offered. */
+export async function freeSlots({ machineType, date, villageId, estQty }: FreeSlotsInput) {
+  if (!(await prisma.village.findUnique({ where: { id: villageId } }))) throw new HttpError(404, "Village not found");
+  const { start: dayStart, end: until } = istDate(date);
+  const from = new Date(Math.max(dayStart.getTime(), Date.now() + 30 * 60_000));
+  const { unit } = await getRate(machineType, seasonFor(dayStart));
+  const minutes = workMinutes(machineType, unit, estQty);
+  const calendar = await Calendar.load(prisma, { machineType, choice: {}, villageIds: [villageId], from, lock: false });
+  const short = (r: { id: string; name: string } | null) => r && { id: r.id, name: r.name };
+  return calendar.freeStarts(from, until, (start) => [{ start, end: addMinutes(start, minutes), villageId }]).map(({ team, slots }) => ({
+    start: slots[0].start,
+    end: slots[0].end,
+    machine: short(team.machine),
+    tractor: short(team.tractor),
+    operator: short(team.operator),
+  }));
+}

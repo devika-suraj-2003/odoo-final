@@ -1,5 +1,5 @@
 // Every screen talks to the backend through this file only.
-// Athul's API at VITE_API_URL, unless VITE_USE_MOCK=true turns on the mock data.
+// VITE_USE_MOCK=true -> mock data; false -> Athul's API at VITE_API_URL.
 import axios, { AxiosError } from 'axios'
 import type { Id, BreakdownReport, DieselFill as DieselFillRow, ServiceRecord, ReturnResult, SmallTool, ToolRental, FarmerBill, KhataRow, LedgerEntry, PayMethod, Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
 import * as mock from './mock/data'
@@ -7,12 +7,12 @@ import * as A from './adapters'
 import { addToOutbox, cacheJobs, cachedJobs, isOffline, updateCachedJob, type OutboxItem } from '@/lib/outbox'
 import { settleTool, TOOL_DEPOSIT, bookingMessage, NEEDS_TRACTOR, TRAVEL_MINUTES, workHours } from '@/lib/booking'
 
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
 /**
- * Only with VITE_USE_MOCK=true: parts that still use the real API while the rest is on demo data.
+ * Parts of the real API that are ready, while the rest stays on demo data.
  * VITE_LIVE=auth,farmers,bookings,jobs,money,fleet -> those parts come from the backend, everything else is mock.
  * money = khata, bills, tools, passbook, owner screens, payroll, messages, settings. fleet = parts, breakdowns, service, diesel.
- * VITE_USE_MOCK missing or anything but 'true' -> everything is live.
+ * VITE_USE_MOCK=false     -> everything is live.
  */
 const LIVE = new Set((import.meta.env.VITE_LIVE ?? '').split(',').map((s: string) => s.trim()).filter(Boolean))
 export type LivePart = 'auth' | 'farmers' | 'bookings' | 'jobs' | 'money' | 'fleet'
@@ -149,6 +149,13 @@ export interface Clash {
   end: string | null
   /** earliest start where the whole job fits; null = nothing free in 7 days */
   nextFree: string | null
+}
+export interface FreeSlot {
+  start: string
+  end: string
+  machine: { id: Id; name: string } | null
+  tractor: { id: Id; name: string } | null
+  operator: { id: Id; name: string } | null
 }
 export interface BookingMessage {
   farmerName: string
@@ -439,6 +446,9 @@ export const api = {
       !live('bookings')
         ? wait({ items: mock.bookings, total: mock.bookings.length })
         : get<Paged<ApiBooking>>('/bookings', { limit: 1000, ...params }).then((r) => ({ ...r, items: r.items.map(fromApiBooking) })),
+    /** Start times on one day with a machine (and tractor) and an operator free. Only these are offered. */
+    freeSlots: (params: { machineType: string; date: string; villageId: Id; estQty: number }): Promise<FreeSlot[]> =>
+      !live('bookings') ? wait([]) : get<FreeSlot[]>('/bookings/free-slots', params),
     /** Live clash check while the form is filled. null = all free. */
     check: (input: NewBooking): Promise<Clash | null> => (!live('bookings') ? wait(checkClash(input), 120) : post('/bookings/check', toApiBookingBody(input))),
     /** One booking per line. Rejects with status 409 and details.clash if anything is double-booked. */
@@ -635,8 +645,7 @@ export const api = {
     },
     /** Public bill for the farmer's link. No login. */
     publicBill: (token: string): Promise<FarmerBill> => {
-      // Demo tokens look like b5. Any other token is a real farmer's, also while the staff screens run on demo data.
-      if (live('money') || !/^b\d+$/.test(token)) return get<A.ApiBill>(`/public/bill/${token}`).then(A.fromApiBill)
+      if (live('money')) return get<A.ApiBill>(`/public/bill/${token}`).then(A.fromApiBill)
       const id = Number(token.replace('b', ''))
       return mock.farmers.some((f) => f.id === id) ? wait(billFor(id)) : Promise.reject({ error: 'Bill not found' })
     },

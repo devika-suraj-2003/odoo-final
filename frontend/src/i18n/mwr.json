@@ -1036,5 +1036,13 @@
   "kisan.hoursN": "{n} घंटे",
   "kisan.fromTo": "{from} सूं {to} ({n} घंटे)",
   "kisan.timeTaken": "थारो समय खाली कोनी, इण सारू उणरै बाद रो पैलो खाली समय दिखायो है।",
-  "kisan.whichDayTime": "किस दिन अर किस समय?"
+  "kisan.whichDayTime": "किस दिन अर किस समय?",
+  "kisan.freeTimes": "खाली टैम",
+  "kisan.noFreeTimes": "इण दिन कोई टैम खाली कोनी। आगलो दिन देखो।",
+  "kisan.nextDay": "आगलो दिन",
+  "kisan.onlyFree": "{n} खाली टैम। बुक हुयोड़ा टैम कोनी दिखै।",
+  "kisan.pickTime": "दाम देखण सारू कोई खाली टैम चुणो।",
+  "nb.freeTimes": "खाली टैम",
+  "nb.noFreeTimes": "इण दिन इण मशीन रो कोई टैम खाली कोनी। दूजो दिन चुणो।",
+  "nb.onlyFree": "खाली टैम ई दीखै। चुणण सारू दबाओ।"
 }

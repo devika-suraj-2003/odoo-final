@@ -234,6 +234,19 @@ export class Calendar {
     return null;
   }
 
+  /** Every half-hour start between `from` and `until` that has a free machine, tractor and operator. */
+  freeStarts(from: Date, until: Date, layOut: (start: Date) => Slot[]): { team: Team; slots: Slot[] }[] {
+    const step = SLOT_STEP_MINUTES * MINUTE;
+    const found: { team: Team; slots: Slot[] }[] = [];
+    for (let at = Math.ceil(from.getTime() / step) * step; at < until.getTime(); at += step) {
+      const slots = layOut(new Date(at));
+      if (!inWorkingHours(slots[0].start, slots[0].end)) continue;
+      const { team } = this.findTeam(slots);
+      if (team) found.push({ team, slots });
+    }
+    return found;
+  }
+
   /** Longest trip any of the team has from its previous job on the same day. */
   travelBefore(team: Team, slot: Slot) {
     const today = istDay(slot.start).start;

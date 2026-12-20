@@ -8,7 +8,7 @@ import { HttpError, orConflict } from "../lib/errors";
 import { prisma, type Db } from "../lib/prisma";
 import { HOUR, istDate, MINUTE } from "../lib/time";
 import { signFarmerToken } from "../middleware/farmerAuth";
-import { createBooking, nextFree } from "./bookingService";
+import { createBooking, freeSlots, nextFree } from "./bookingService";
 import { bookingInclude, toBooking } from "./bookingView";
 import { getPassbook, getPublicBill } from "./khataService";
 import * as ledgerService from "./ledgerService";
@@ -414,6 +414,14 @@ export interface FarmerBookingInput {
   hours?: number;
   /** The app language the farmer is using, for the confirmation SMS */
   lang?: string;
+}
+
+/** Free start times on one day. Empty while a soybean seed drill waits for rain: that one gets no time yet. */
+export async function slots(farmerId: string, machineType: MachineType, fieldId: string, date: string, hours?: number) {
+  const field = await ownField(farmerId, fieldId);
+  if (machineType === "SEED_DRILL" && field.crop === "SOYBEAN" && !(await enoughRain(field.districtId))) return [];
+  const { unit } = await getRate(machineType, seasonFor(istDate(date).start), field.farmer.groupId);
+  return freeSlots({ machineType, date, villageId: field.villageId, estQty: qtyFor(unit, Number(field.acres), hours) });
 }
 
 export async function book(farmerId: string, { machineType, fieldId, start, hours, lang }: FarmerBookingInput) {

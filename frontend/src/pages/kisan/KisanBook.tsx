@@ -36,17 +36,25 @@ export function KisanBook() {
   const [type, setType] = useState<MachineType | null>(null)
   const [fieldId, setFieldId] = useState<string | null>(null)
   const [date, setDate] = useState(format(addDays(new Date(), 1), 'yyyy-MM-dd'))
-  const [time, setTime] = useState('09:00')
+  const [time, setTime] = useState('')
   const [hours, setHours] = useState(4)
   const hourly = type ? isHourly(type) : false
   const [done, setDone] = useState<Booking | null>(null)
 
   const fields = me.data?.fields ?? []
   const field = fieldId ?? (fields.length === 1 ? fields[0].id : null)
-  const quote = useQuery({
-    queryKey: ['kisan-quote', type, field, date, time, hourly ? hours : null],
-    queryFn: () => farmerApi.quote(type!, field!, date, time || undefined, hourly ? hours : undefined),
+  // Only free start times are offered: a time that is booked never shows up.
+  const slots = useQuery({
+    queryKey: ['kisan-slots', type, field, date, hourly ? hours : null],
+    queryFn: () => farmerApi.slots(type!, field!, date, hourly ? hours : undefined),
     enabled: Boolean(type && field && date),
+  })
+  const freeTimes = (slots.data ?? []).map((s) => format(parseISO(s.start), 'HH:mm'))
+  const pickedTime = freeTimes.includes(time) ? time : ''
+  const quote = useQuery({
+    queryKey: ['kisan-quote', type, field, date, pickedTime, hourly ? hours : null],
+    queryFn: () => farmerApi.quote(type!, field!, date, pickedTime || undefined, hourly ? hours : undefined),
+    enabled: Boolean(type && field && date && (pickedTime || (slots.isSuccess && !slots.data.length))),
   })
   const book = useMutation({
     mutationFn: (q: Quote) => farmerApi.book(q.machineType, q.fieldId, q.waitsForRain ? null : q.slot!.start, hourly ? hours : undefined),
@@ -107,15 +115,35 @@ export function KisanBook() {
           </Step>
 
           <Step n={3} title={t('kisan.whichDayTime')}>
-            <div className="grid max-w-xl gap-4 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="kb-date" className="mb-1.5 block">{t('kisan.day')}</Label>
-                <Input id="kb-date" type="date" className="h-11" min={format(new Date(), 'yyyy-MM-dd')} value={date} onChange={(e) => setDate(e.target.value)} />
-              </div>
-              <div>
-                <Label htmlFor="kb-time" className="mb-1.5 block">{t('kisan.startTime')}</Label>
-                <Input id="kb-time" type="time" className="h-11" min="06:00" max="18:00" step={1800} value={time} onChange={(e) => setTime(e.target.value)} />
-              </div>
+            <div className="max-w-xs">
+              <Label htmlFor="kb-date" className="mb-1.5 block">{t('kisan.day')}</Label>
+              <Input id="kb-date" type="date" className="h-11" min={format(new Date(), 'yyyy-MM-dd')} value={date} onChange={(e) => { setDate(e.target.value); setTime('') }} />
+            </div>
+            <div className="mt-4">
+              <Label className="mb-1.5 block">{t('kisan.freeTimes')}</Label>
+              {!(type && field) ? (
+                <p className="text-sm text-muted-foreground">{t('kisan.pickFirst')}</p>
+              ) : slots.isLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {t('kisan.checking')}</div>
+              ) : freeTimes.length ? (
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t('kisan.freeTimes')}>
+                  {(slots.data ?? []).map((s) => {
+                    const hm = format(parseISO(s.start), 'HH:mm')
+                    return (
+                      <button key={s.start} type="button" aria-pressed={pickedTime === hm} onClick={() => setTime(hm)}
+                        className={cn('h-10 min-w-20 rounded-lg border px-3 text-sm font-medium tabular-nums transition-colors', pickedTime === hm ? 'border-primary bg-primary text-primary-foreground' : 'border-green-600/30 bg-green-50 text-green-900 hover:bg-green-100')}>
+                        {format(parseISO(s.start), 'h:mm a')}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3 text-sm text-amber-800">
+                  {t('kisan.noFreeTimes')}
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setDate(format(addDays(parseISO(date), 1), 'yyyy-MM-dd')); setTime('') }}>{t('kisan.nextDay')}</Button>
+                </div>
+              )}
+              {freeTimes.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{t('kisan.onlyFree', { n: String(freeTimes.length) })}</p>}
             </div>
             {hourly && (
               <div className="mt-4">
@@ -140,6 +168,7 @@ export function KisanBook() {
             <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{t('kisan.field')}</dt><dd className="font-medium">{chosenField ? `${chosenField.name} · ${chosenField.acres} ${t('kisan.acres')}` : '-'}</dd></div>
           </dl>
           {!(type && field) && <p className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">{t('kisan.pickFirst')}</p>}
+          {type && field && !quote.isFetching && !q && freeTimes.length > 0 && <p className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">{t('kisan.pickTime')}</p>}
           {type && field && quote.isLoading && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {t('kisan.checking')}</div>}
           {quote.error && <p className="text-sm text-destructive">{toApiError(quote.error).error}</p>}
           {q && type && field && (
@@ -160,7 +189,6 @@ export function KisanBook() {
                   <div className="space-y-1.5 text-sm">
                     <div className="flex items-center gap-2 text-base font-semibold"><CalendarDays className="size-5 text-primary" /> {format(parseISO(q.slot.start), 'EEEE d MMM')}</div>
                     <div className="flex items-center gap-2 font-medium"><Clock className="size-4 text-primary" /> {t('kisan.fromTo', { from: format(parseISO(q.slot.start), 'h:mm a'), to: format(parseISO(q.slot.end), 'h:mm a'), n: String(Math.round(((parseISO(q.slot.end).getTime() - parseISO(q.slot.start).getTime()) / 3_600_000) * 10) / 10) })}</div>
-                    {format(parseISO(q.slot.start), 'yyyy-MM-dd') === date && format(parseISO(q.slot.start), 'HH:mm') !== time && <p className="text-xs text-amber-700">{t('kisan.timeTaken')}</p>}
                     {q.slot.machine && <div className="flex items-center gap-2 text-muted-foreground"><Tractor className="size-4" /> {q.slot.machine.name}{q.slot.tractor ? ` + ${q.slot.tractor.name}` : ''}</div>}
                     {q.slot.operator && <div className="flex items-center gap-2 text-muted-foreground"><User className="size-4" /> {t('kisan.operator', { name: q.slot.operator.name })}</div>}
                     {format(parseISO(q.slot.start), 'yyyy-MM-dd') !== date && <p className="text-xs text-amber-700">{t('kisan.dayFull')}</p>}

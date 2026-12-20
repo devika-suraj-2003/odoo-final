@@ -88,6 +88,15 @@ export interface FarmerMe {
   fields: FarmerField[]
 }
 
+/** A start time on one day with a machine and an operator free. */
+export interface FreeSlot {
+  start: string
+  end: string
+  machine: { id: string; name: string } | null
+  tractor: { id: string; name: string } | null
+  operator: { id: string; name: string } | null
+}
+
 export interface Quote {
   machineType: MachineType
   fieldId: string
@@ -121,6 +130,8 @@ export const farmerApi = {
   usage: () => data<Usage>(http.get('/farmer/usage')),
   quote: (machineType: MachineType, fieldId: string, date: string, time?: string, hours?: number) =>
     data<Quote>(http.get('/farmer/quote', { params: { machineType, fieldId, date, time, hours } })),
+  slots: (machineType: MachineType, fieldId: string, date: string, hours?: number) =>
+    data<FreeSlot[]>(http.get('/farmer/slots', { params: { machineType, fieldId, date, hours } })),
   book: (machineType: MachineType, fieldId: string, start: string | null, hours?: number) =>
     data<{ bookings: ApiBooking[] }>(http.post('/farmer/bookings', { machineType, fieldId, start, hours, lang: localStorage.getItem('dharti.lang') ?? 'en' })).then((r) => r.bookings.map(fromApiBooking)),
   bookings: (): Promise<Booking[]> => data<ApiBooking[]>(http.get('/farmer/bookings')).then((rows) => rows.map(fromApiBooking)),

@@ -40,7 +40,6 @@
   "top.search": "Search farmer by phone or name",
   "top.rain": "Rain",
   "top.logout": "Sign out",
-  "top.demoData": "Demo data",
   "top.bigText": "Big text",
   "top.darkMode": "Dark mode",
   "today.title": "Today",
@@ -986,7 +985,7 @@
   "prof.remove": "Remove",
   "prof.edit": "Edit",
   "prof.removeYes": "Yes, remove",
-  "prof.fieldsSum": "Fields: {n} \u00b7 {acres} acres in all",
+  "prof.fieldsSum": "Fields: {n} · {acres} acres in all",
   "prof.addField": "Add a field",
   "prof.editField": "Change field",
   "prof.fieldHint": "Give each field a name you know it by, so booking is easy.",
@@ -1037,5 +1036,13 @@
   "kisan.hoursN": "{n} hr",
   "kisan.fromTo": "{from} to {to} ({n} hours)",
   "kisan.timeTaken": "Your time is taken, so this is the first free time after it.",
-  "kisan.whichDayTime": "Which day and time?"
+  "kisan.whichDayTime": "Which day and time?",
+  "kisan.freeTimes": "Free start times",
+  "kisan.noFreeTimes": "Nothing is free on this day. Try the next day.",
+  "kisan.nextDay": "Next day",
+  "kisan.onlyFree": "{n} free times. Booked times are not shown.",
+  "kisan.pickTime": "Pick one of the free times to see the price.",
+  "nb.freeTimes": "Free start times",
+  "nb.noFreeTimes": "Nothing is free on this day for this machine. Pick another day.",
+  "nb.onlyFree": "Only free times are shown. Tap one to use it."
 }

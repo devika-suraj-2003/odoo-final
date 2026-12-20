@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { addDays, format } from 'date-fns'
 import { toast } from 'sonner'
 import { AlertTriangle, CalendarClock, CheckCircle2, CloudRain, Loader2, Search, UserPlus } from 'lucide-react'
-import { api, toApiError, type BookingMessage, type Clash, type NewBooking as NewBookingInput } from '@/api/api'
+import { api, toApiError, type BookingMessage, type FreeSlot, type Clash, type NewBooking as NewBookingInput } from '@/api/api'
 import { FormField } from '@/components/FormField'
 import { MachineIcon } from '@/components/MachineIcon'
 import { PageHeader } from '@/components/PageHeader'
@@ -41,7 +41,7 @@ export function NewBooking() {
   const [operatorId, setOperatorId] = useState('')
   const [when, setWhen] = useState<'time' | 'rain'>('time')
   const [date, setDate] = useState(format(addDays(new Date(), 1), 'yyyy-MM-dd'))
-  const [time, setTime] = useState('06:00')
+  const [time, setTime] = useState('')
   const [override, setOverride] = useState(false)
   const [customRate, setCustomRate] = useState('')
   const [reason, setReason] = useState('')
@@ -84,6 +84,20 @@ export function NewBooking() {
   const ofType = free.filter((m) => m.type === fleetType(type))
   const tractors = free.filter((m) => m.type === 'TRACTOR_ROTAVATOR')
   const broken = (machines.data ?? []).filter((m) => m.type === fleetType(type) && m.status === 'BROKEN')
+
+  // Free start times for the first field's village: only these are offered, so a booked time can't be picked.
+  const slotDay = when === 'time' && lines.length > 0 ? date : ''
+  const freeSlots = useQuery({
+    queryKey: ['free-slots', type, slotDay, lines[0]?.field.villageId, lines[0] ? qtyFor(lines[0]) : 0],
+    queryFn: () => api.bookings.freeSlots({ machineType: type, date: slotDay, villageId: lines[0]!.field.villageId, estQty: Math.max(0.5, qtyFor(lines[0]!)) }),
+    enabled: !!slotDay && !!lines[0],
+  })
+  const pickSlot = (s: FreeSlot) => {
+    setTime(format(new Date(s.start), 'HH:mm'))
+    if (s.machine) setMachineId(String(s.machine.id))
+    setTractorId(s.tractor ? String(s.tractor.id) : '')
+    if (s.operator) setOperatorId(String(s.operator.id))
+  }
 
   const startIso = when === 'time' && date && time ? new Date(`${date}T${time}`).toISOString() : null
   const input: NewBookingInput = {
@@ -266,14 +280,40 @@ export function NewBooking() {
               <Choice on={when === 'rain'} onClick={() => setWhen('rain')} icon={CloudRain} title={t('nb.waitRain')} sub={t('nb.waitRainHint', { mm: String(RAIN_THRESHOLD_MM) })} />
             </div>
             {when === 'time' ? (
+              <>
               <div className="mt-4 grid max-w-md grid-cols-2 gap-4">
                 <FormField label={t('nb.date')} htmlFor="nb-date" error={errors.time}>
                   <Input id="nb-date" type="date" value={date} min={format(new Date(), 'yyyy-MM-dd')} onChange={(e) => setDate(e.target.value)} aria-invalid={!!errors.time} />
                 </FormField>
-                <FormField label={t('nb.startTime')} htmlFor="nb-time">
-                  <Input id="nb-time" type="time" value={time} step={900} onChange={(e) => setTime(e.target.value)} />
-                </FormField>
+
               </div>
+              <div className="mt-4">
+                <div className="mb-1.5 text-sm font-medium">{t('nb.freeTimes')}</div>
+                {!lines.length ? (
+                  <p className="text-sm text-muted-foreground">{t('nb.summaryEmpty')}</p>
+                ) : freeSlots.isLoading ? (
+                  <p className="text-sm text-muted-foreground">…</p>
+                ) : freeSlots.data?.length ? (
+                  <>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label={t('nb.freeTimes')}>
+                      {freeSlots.data.map((s) => {
+                        const hm = format(new Date(s.start), 'HH:mm')
+                        const on = time === hm
+                        return (
+                          <button key={s.start} type="button" aria-pressed={on} onClick={() => pickSlot(s)} title={[s.machine?.name, s.tractor?.name, s.operator?.name].filter(Boolean).join(' · ')}
+                            className={cn('h-9 min-w-20 rounded-lg border px-3 text-sm font-medium tabular-nums transition-colors', on ? 'border-primary bg-primary text-primary-foreground' : 'border-green-600/30 bg-green-50 text-green-900 hover:bg-green-100')}>
+                            {format(new Date(s.start), 'h:mm a')}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">{t('nb.onlyFree')}</p>
+                  </>
+                ) : (
+                  <p className="text-sm text-amber-800">{t('nb.noFreeTimes')}</p>
+                )}
+              </div>
+              </>
             ) : (
               <div className="mt-4 rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
                 {firstRain && firstDistrict

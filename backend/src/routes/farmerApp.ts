@@ -116,6 +116,18 @@ farmerAppRouter.get("/farmer/quote", requireFarmer, validate({ query: quoteQuery
   res.json(await farmerApp.quote(req.farmer!.farmerId, machineType, fieldId, date, time, hours));
 });
 
+const slotsQuery = z.object({
+  machineType: z.enum(MachineType),
+  fieldId: id,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  hours: z.coerce.number().int().min(1).max(12).optional(),
+});
+/** The free start times on one day for this field and machine. */
+farmerAppRouter.get("/farmer/slots", requireFarmer, validate({ query: slotsQuery }), async (req, res) => {
+  const { machineType, fieldId, date, hours } = req.query as unknown as z.infer<typeof slotsQuery>;
+  res.json(await farmerApp.slots(req.farmer!.farmerId, machineType, fieldId, date, hours));
+});
+
 farmerAppRouter.get("/farmer/bookings", requireFarmer, async (req, res) => {
   res.json(await farmerApp.myBookings(req.farmer!.farmerId));
 });

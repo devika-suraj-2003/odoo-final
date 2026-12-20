@@ -74,6 +74,17 @@ const nextFreeQuery = z.object({
   villageId: id,
   estQty: z.coerce.number().positive().max(1000),
 });
+const freeSlotsQuery = z.object({
+  machineType: z.enum(MachineType),
+  date: z.iso.date(),
+  villageId: id,
+  estQty: z.coerce.number().positive().max(1000),
+});
+/** Only the start times that are free on that day: the booking form offers nothing else. */
+bookingsRouter.get("/bookings/free-slots", requireStaff, validate({ query: freeSlotsQuery }), async (req, res) => {
+  res.json(await bookingService.freeSlots(req.query as unknown as z.infer<typeof freeSlotsQuery>));
+});
+
 bookingsRouter.get("/bookings/next-free", requireStaff, validate({ query: nextFreeQuery }), async (req, res) => {
   res.json(await bookingService.nextFree(req.query as unknown as z.infer<typeof nextFreeQuery>));
 });

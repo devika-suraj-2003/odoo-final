@@ -40,7 +40,6 @@
   "top.search": "फ़ोन या नाम से किसान खोजें",
   "top.rain": "बारिश",
   "top.logout": "लॉग आउट",
-  "top.demoData": "डेमो डेटा",
   "top.bigText": "बड़े अक्षर",
   "top.darkMode": "डार्क मोड",
   "today.title": "आज",
@@ -1037,5 +1036,13 @@
   "kisan.hoursN": "{n} घंटे",
   "kisan.fromTo": "{from} से {to} ({n} घंटे)",
   "kisan.timeTaken": "आपका समय खाली नहीं है, इसलिए उसके बाद का पहला खाली समय दिखाया है।",
-  "kisan.whichDayTime": "किस दिन और किस समय?"
+  "kisan.whichDayTime": "किस दिन और किस समय?",
+  "kisan.freeTimes": "खाली समय",
+  "kisan.noFreeTimes": "इस दिन कोई समय खाली नहीं है। अगला दिन देखें।",
+  "kisan.nextDay": "अगला दिन",
+  "kisan.onlyFree": "{n} खाली समय। बुक हो चुके समय नहीं दिखाए जाते।",
+  "kisan.pickTime": "दाम देखने के लिए कोई खाली समय चुनें।",
+  "nb.freeTimes": "खाली समय",
+  "nb.noFreeTimes": "इस दिन इस मशीन का कोई समय खाली नहीं। दूसरा दिन चुनें।",
+  "nb.onlyFree": "सिर्फ़ खाली समय दिखते हैं। चुनने के लिए दबाएँ।"
 }
