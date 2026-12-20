@@ -55,7 +55,10 @@ export function KisanBookings() {
             {q.data?.length === 0 && <tr><td colSpan={9} className="px-4 py-6 text-muted-foreground">{t('kisan.noBookings')}</td></tr>}
             {q.data?.map((b) => (
               <tr key={b.id} className="border-b last:border-0">
-                <td className="px-3 py-3 font-mono font-semibold text-primary">#{b.token}</td>
+                <td className="px-3 py-3 font-mono font-semibold text-primary">
+                  #{b.token}
+                  {b.tokenPosition != null && <div className="font-sans text-xs font-medium whitespace-nowrap text-amber-700">{t('kisan.inLine', { n: String(b.tokenPosition) })}</div>}
+                </td>
                 <td className="px-3 py-3"><span className="flex items-center gap-2 font-medium whitespace-nowrap"><MachineIcon type={b.machineType} className="size-7" /> {t(`machine.${b.machineType}`)}</span></td>
                 <td className="px-3 py-3 whitespace-nowrap">{b.start ? <><div>{format(parseISO(b.start), 'EEE d MMM yyyy')}</div><div className="text-xs text-muted-foreground">{format(parseISO(b.start), 'h:mm a')}</div></> : t('kisan.noTimeYet')}</td>
                 <td className="min-w-36 px-3 py-3"><div>{b.fieldName}</div><div className="text-xs text-muted-foreground">{b.villageName}</div></td>

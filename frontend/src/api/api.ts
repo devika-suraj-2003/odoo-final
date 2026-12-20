@@ -635,7 +635,8 @@ export const api = {
     },
     /** Public bill for the farmer's link. No login. */
     publicBill: (token: string): Promise<FarmerBill> => {
-      if (live('money')) return get<A.ApiBill>(`/public/bill/${token}`).then(A.fromApiBill)
+      // Demo tokens look like b5. Any other token is a real farmer's, also while the staff screens run on demo data.
+      if (live('money') || !/^b\d+$/.test(token)) return get<A.ApiBill>(`/public/bill/${token}`).then(A.fromApiBill)
       const id = Number(token.replace('b', ''))
       return mock.farmers.some((f) => f.id === id) ? wait(billFor(id)) : Promise.reject({ error: 'Bill not found' })
     },

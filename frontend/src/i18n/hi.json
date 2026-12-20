@@ -830,6 +830,7 @@
   "kisan.pickFirst": "दाम और पहला खाली समय देखने के लिए मशीन और खेत चुनें।",
   "kisan.myBookingsSub": "हर बुकिंग, टोकन और स्थिति के साथ। अपने आप अपडेट होती है।",
   "kisan.token": "टोकन",
+  "kisan.inLine": "कतार में नंबर {n}",
   "kisan.when": "तारीख और समय",
   "kisan.operatorCol": "ऑपरेटर",
   "kisan.amount": "रकम",

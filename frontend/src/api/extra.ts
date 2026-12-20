@@ -253,7 +253,8 @@ export const extra = {
 
   /** Farmer's own page from the SMS link. No login. */
   passbook: (token: string) => {
-    if (live('money')) return get<ApiPassbook>(`/public/passbook/${token}`).then(fromApiPassbook)
+    // Demo tokens look like f5. Any other token is a real farmer's, also while the staff screens run on demo data.
+    if (live('money') || !/^f\d+$/.test(token)) return get<ApiPassbook>(`/public/passbook/${token}`).then(fromApiPassbook)
     const id = Number(token.replace('f', ''))
     const f = mock.farmers.find((x) => x.id === id)
     if (!f) return Promise.reject({ error: 'Passbook not found' })
