@@ -19,7 +19,6 @@ export function AddFarmerDialog({ open, onOpenChange, defaultPhone, onCreated }:
   const { t } = useT()
   const qc = useQueryClient()
   const villages = useQuery({ queryKey: ['villages'], queryFn: api.villages.list })
-  const groups = useQuery({ queryKey: ['groups'], queryFn: api.groups.list })
 
   const schema = z.object({
     name: z.string().trim().min(3, t('farmer.nameInvalid')),
@@ -43,7 +42,6 @@ export function AddFarmerDialog({ open, onOpenChange, defaultPhone, onCreated }:
     },
     onSuccess: (farmer) => {
       qc.invalidateQueries({ queryKey: ['farmers'] })
-      qc.invalidateQueries({ queryKey: ['groups'] })
       toast.success(t('farmer.created', { name: farmer.name }))
       form.reset()
       onOpenChange(false)
@@ -70,7 +68,7 @@ export function AddFarmerDialog({ open, onOpenChange, defaultPhone, onCreated }:
           <FormField label={t('login.phone')} htmlFor="f-phone" error={e.phone?.message}>
             <Input id="f-phone" inputMode="numeric" maxLength={10} aria-invalid={!!e.phone} {...form.register('phone')} />
           </FormField>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             <FormField label={t('common.village')} error={e.villageId?.message}>
               <Controller
                 control={form.control}
@@ -80,21 +78,6 @@ export function AddFarmerDialog({ open, onOpenChange, defaultPhone, onCreated }:
                     <SelectTrigger aria-invalid={!!e.villageId}><SelectValue placeholder={t('farmer.pickVillage')} /></SelectTrigger>
                     <SelectContent>
                       {villages.data?.map((v) => <SelectItem key={v.id} value={String(v.id)}>{v.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
-            <FormField label={t('farmer.group')}>
-              <Controller
-                control={form.control}
-                name="groupId"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">{t('farmer.noGroup')}</SelectItem>
-                      {groups.data?.map((g) => <SelectItem key={g.id} value={String(g.id)}>{g.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 )}

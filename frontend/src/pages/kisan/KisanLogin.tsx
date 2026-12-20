@@ -73,6 +73,7 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
         <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           {t('kisan.demoCode')} <span className="font-mono text-lg font-semibold tracking-[0.3em]">{otp.demoCode}</span>
           {otp.textHi && <p className="mt-1 font-deva text-xs leading-relaxed">{otp.textHi}</p>}
+          {otp.smsError && <p className="mt-2 text-xs text-amber-800">{t('kisan.smsFailed', { reason: otp.smsError })}</p>}
         </div>
       )}
       <div className="space-y-1.5">

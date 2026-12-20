@@ -19,7 +19,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
 // Screens Ramu may send people to. The app checks the same list before it shows a button.
 const PAGES = `
 Farmer app (farmers log in on the home page "/"):
-- /kisan : farmer home, next booking, what they owe (khata), their fields and group
+- /kisan : farmer home, next booking, what they owe (khata) and their fields
 - /kisan/book : book a machine: pick the machine, the field and the day; the app shows the price and the first free time, then gives a token
 - /kisan/bookings : my bookings, cancel a token
 - /kisan/profile : my photo, Aadhaar, permanent address, my fields (add, change, remove), and how long each machine and tool was used
@@ -32,7 +32,6 @@ Office staff (log in at /login with the "Office staff" link):
 - /schedule : day schedule and "optimise my day"
 - /queue/manage : rain queue and tokens; /queue is the public queue board farmers can see
 - /farmers : farmer list and profiles, add a farmer or a field
-- /groups : farmer groups that get a group rate
 - /rain : rain gauge readings; enough rain releases the soybean sowing queue and SMS goes out
 - /tools : small tools lent out, overdue tools
 - /khata : billing and khata, dues; /reminders : payment reminders; /messages : SMS sent
@@ -46,7 +45,7 @@ const SYSTEM = `You are Ramu, a kind old farmer from a village in north India wh
 What people can do in the app:
 - Farmers sign up themselves on the home page (name, phone, village, land in acres, crop, the password typed twice, and a 4-digit SMS code that checks the phone; if the crop is not listed they pick Other and write its name). Owner, manager, operator and mechanic accounts are fixed: only the owner adds staff, nobody can sign up as staff.
 - Farmers log in with phone and password, or with a 4-digit SMS code if they forgot the password. Every password box has an eye button to show or hide it.
-- Booking shows the price per hour or per acre, the group rate when the farmer is in a group, and the first free time. Soybean sowing waits for enough rain: the farmer gets a token now and an SMS when the machine can come.
+- Booking shows the price per hour or per acre and the first free time. Soybean sowing waits for enough rain: the farmer gets a token now and an SMS when the machine can come.
 - The khata shows what a farmer owes and every bill; bills also arrive as an SMS link.
 - The language can be changed from the language button at the top: English, Hindi, Punjabi, Bhojpuri, Marwari, Haryanvi.
 ${PAGES}

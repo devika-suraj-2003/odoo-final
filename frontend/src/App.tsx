@@ -9,7 +9,6 @@ import { Placeholder } from '@/pages/Placeholder'
 import { TodayBoard } from '@/pages/today/TodayBoard'
 import { FarmersList } from '@/pages/farmers/FarmersList'
 import { FarmerProfile } from '@/pages/farmers/FarmerProfile'
-import { Groups } from '@/pages/groups/Groups'
 import { RequestsInbox } from '@/pages/requests/RequestsInbox'
 import { NewBooking } from '@/pages/bookings/NewBooking'
 import { Schedule } from '@/pages/schedule/Schedule'
@@ -61,7 +60,8 @@ const desk: { path: string; titleKey?: string; title?: string; roles: Role[]; el
   { path: '/queue/manage', roles: OM, element: <QueueManage /> },
   { path: '/farmers', roles: OM, element: <FarmersList /> },
   { path: '/farmers/:id', roles: OM, element: <FarmerProfile /> },
-  { path: '/groups', roles: OM, element: <Groups /> },
+  // Groups were taken out of the app: an old link lands on the farmers list
+  { path: '/groups', roles: OM, element: <Navigate to="/farmers" replace /> },
   { path: '/rain', roles: OM, element: <Rain /> },
   { path: '/tools', roles: OM, element: <Tools /> },
   { path: '/tools/overdue', roles: OM, element: <Tools overdueOnly /> },
