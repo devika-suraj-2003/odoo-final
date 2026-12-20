@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { format } from 'date-fns'
-import { ArrowLeft, MapPin, Phone, Plus, Users } from 'lucide-react'
+import { ArrowLeft, MapPin, Phone, Plus } from 'lucide-react'
 import { api } from '@/api/api'
 import { MachineIcon } from '@/components/MachineIcon'
 import { QueryState } from '@/components/QueryState'
@@ -43,7 +43,6 @@ export function FarmerProfile() {
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
                       <a href={`tel:+91${f.phone}`} className="inline-flex items-center gap-1.5 hover:text-foreground"><Phone className="size-3.5" />{f.phone}</a>
                       <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5" />{f.villageName}</span>
-                      {f.group && <span className="inline-flex items-center gap-1.5"><Users className="size-3.5" />{f.group.name}</span>}
                     </div>
                   </div>
                 </div>

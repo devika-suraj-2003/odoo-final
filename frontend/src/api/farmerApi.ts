@@ -25,6 +25,8 @@ export interface FarmerCode {
   minutes: number
   demoCode?: string
   textHi?: string
+  /** Set when an SMS provider is set up but the SMS failed: the code is shown on screen instead */
+  smsError?: string
 }
 
 export interface FarmerField {

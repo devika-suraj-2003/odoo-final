@@ -1,6 +1,6 @@
 import {
   BarChart3, Grid3x3, CalendarDays, CloudRain, ClipboardList, Fuel, HandCoins, Home, IndianRupee, ListOrdered, MessageSquare,
-  PlusCircle, Settings, MapPinned, Tractor, Users, UsersRound, Wrench, Package, Sprout, AlertTriangle, Clock, ListChecks, type LucideIcon,
+  PlusCircle, Settings, MapPinned, Tractor, Users, Wrench, Package, Sprout, AlertTriangle, Clock, ListChecks, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/types'
 
@@ -25,7 +25,6 @@ export const NAV: NavItem[] = [
   { to: '/schedule', label: 'nav.schedule', icon: CalendarDays, roles: OM, group: 'operations' },
   { to: '/queue/manage', label: 'nav.queue', icon: ListOrdered, roles: OM, group: 'operations' },
   { to: '/farmers', label: 'nav.farmers', icon: Users, roles: OM, group: 'operations' },
-  { to: '/groups', label: 'nav.groups', icon: UsersRound, roles: OM, group: 'operations' },
   { to: '/rain', label: 'nav.rain', icon: CloudRain, roles: OM, group: 'operations' },
   { to: '/tools', label: 'nav.tools', icon: Sprout, roles: OM, group: 'operations' },
   { to: '/khata', label: 'nav.billing', icon: IndianRupee, roles: OM, group: 'money' },

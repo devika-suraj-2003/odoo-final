@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { addDays, format } from 'date-fns'
 import { toast } from 'sonner'
-import { AlertTriangle, CalendarClock, CheckCircle2, CloudRain, Loader2, Search, UserPlus, Users } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, CloudRain, Loader2, Search, UserPlus } from 'lucide-react'
 import { api, toApiError, type BookingMessage, type Clash, type NewBooking as NewBookingInput } from '@/api/api'
 import { FormField } from '@/components/FormField'
 import { MachineIcon } from '@/components/MachineIcon'
@@ -180,12 +180,6 @@ export function NewBooking() {
                 <div className="text-muted-foreground">{farmer.villageName}</div>
                 <ReliabilityBadge score={farmer.reliabilityScore} />
                 {(farmer.balance ?? 0) > 0 && <div className={cn('font-medium', (farmer.balance ?? 0) > 10000 ? 'text-red-600' : 'text-amber-700')}>{t('nb.owes', { amount: formatRupees(farmer.balance ?? 0) })}</div>}
-                {group && (
-                  <label className="ml-auto flex cursor-pointer items-center gap-2 text-foreground">
-                    <input type="checkbox" className="size-4 accent-green-600" checked={wholeGroup} onChange={(e) => { setWholeGroup(e.target.checked); setPicked(new Set()) }} />
-                    <Users className="size-4" /> {t('nb.wholeGroup', { group: group.name })}
-                  </label>
-                )}
               </div>
             )}
           </Step>
@@ -316,11 +310,9 @@ export function NewBooking() {
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{t('nb.rate')}</span>
               <span>
-                {groupRate && !override && <span className="mr-2 text-xs text-muted-foreground line-through">{formatRupees(std.rate)}</span>}
                 <span className="font-medium">{formatRupees(rate)}/{t(unit === 'HOUR' ? 'unit.hr' : 'unit.acre')}</span>
               </span>
             </div>
-            {groupRate && !override && <div className="text-xs text-green-700">{t('nb.groupRate', { group: group!.name })}</div>}
             <label className="flex cursor-pointer items-center gap-2">
               <input type="checkbox" className="size-4 accent-green-600" checked={override} onChange={(e) => setOverride(e.target.checked)} />
               {t('nb.changePrice')}

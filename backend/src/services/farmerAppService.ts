@@ -15,13 +15,15 @@ import * as ledgerService from "./ledgerService";
 import { messageService } from "./messageService";
 import { cropSeason, getRate, seasonFor } from "./pricingService";
 import { queuePositions } from "./queueService";
+import { sendSms, smsProvider } from "./smsGateway";
 import { enoughRain } from "./rainService";
 
 // ---------- SMS codes ----------
 
 /**
  * Saves a new code for the phone and sends it as a Hindi message. The phone may be new: it is also used to sign up.
- * No real SMS goes out, so outside production the code comes back and the app shows it on screen.
+ * With an SMS provider in .env (see services/smsGateway.ts) the code goes to the phone as a real SMS.
+ * Without one, or when the SMS fails, outside production the code comes back and the app shows it on screen.
  */
 export async function requestOtp(phone: string) {
   const last = await prisma.farmerCode.findUnique({ where: { phone } });
@@ -32,12 +34,30 @@ export async function requestOtp(phone: string) {
   const saved = {
     codeHash: await bcrypt.hash(code, 8), tries: 0, sentAt: new Date(), expiresAt: new Date(Date.now() + FARMER_CODE.minutes * MINUTE),
   };
-  const { textHi } = await prisma.$transaction(async (tx) => {
+  const message = await prisma.$transaction(async (tx) => {
     await tx.farmerCode.upsert({ where: { phone }, create: { phone, ...saved }, update: saved });
     return messageService.create({ phone }, "FARMER_CODE", { otp: code }, tx);
   });
-  const demo = process.env.NODE_ENV === "production" ? {} : { demoCode: code, textHi };
-  return { sent: false, minutes: FARMER_CODE.minutes, ...demo };
+  const { textHi } = message;
+
+  let smsError: string | undefined;
+  if (smsProvider()) {
+    try {
+      // Short English text: one SMS part, and every phone shows it
+      await sendSms(phone, `${code} is your Dharti login code. It works for ${FARMER_CODE.minutes} minutes. Do not share it. - Dharti`);
+      await prisma.message.update({ where: { id: message.id }, data: { status: "SENT" } });
+      return { sent: true, minutes: FARMER_CODE.minutes };
+    } catch (err) {
+      smsError = err instanceof Error ? err.message : String(err);
+      console.error(`[sms] Could not send the code to ${phone}: ${smsError}`);
+      await prisma.message.update({ where: { id: message.id }, data: { status: "FAILED" } });
+    }
+  }
+  if (process.env.NODE_ENV === "production") {
+    if (smsError) throw new HttpError(429, "Could not send the SMS just now. Try again in a minute, or log in with your password.");
+    return { sent: false, minutes: FARMER_CODE.minutes };
+  }
+  return { sent: false, minutes: FARMER_CODE.minutes, demoCode: code, textHi, ...(smsError && { smsError }) };
 }
 
 const expired = (status: 400 | 401) => new HttpError(status, "The code has expired. Ask for a new one.", { code: "expired" });

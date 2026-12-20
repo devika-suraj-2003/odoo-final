@@ -133,19 +133,19 @@ const INTENTS: Intent[] = [
   },
   {
     id: 'price',
-    words: /price|rate|cost|charge|kitna|kitne|paisa lagega|किराया|दाम|रेट|कितना|कितने|भाव|group|समूह|ग्रुप|ਕਿੰਨਾ/i,
+    words: /price|rate|cost|charge|kitna|kitne|paisa lagega|किराया|दाम|रेट|कितना|कितने|भाव|ਕਿੰਨਾ/i,
     emotion: 'thinking',
     say: (who) =>
       who === 'staff'
         ? {
-            en: 'Prices are per hour or per acre for each machine. Farmers in a group get the group rate by itself. You can manage groups on the Groups screen.',
-            hi: 'हर मशीन का दाम घंटे या एकड़ के हिसाब से है। समूह वाले किसानों को समूह का रेट अपने आप मिलता है। समूह "Groups" पेज पर संभालिए।',
+            en: 'Prices are per hour or per acre for each machine, and change with the season. New booking shows the price before you confirm, and you can change it with a reason.',
+            hi: 'हर मशीन का दाम घंटे या एकड़ के हिसाब से है और मौसम के साथ बदलता है। नई बुकिंग में पक्का करने से पहले दाम दिखता है, और कारण लिखकर बदल भी सकते हैं।',
           }
         : {
-            en: 'When you book, the app shows the price per hour or per acre before you confirm. If you are in a farmer group, the cheaper group rate is applied by itself.',
-            hi: 'बुकिंग करते समय पक्का करने से पहले ही ऐप घंटे या एकड़ का दाम दिखा देता है। अगर आप किसी किसान समूह में हैं, तो सस्ता समूह रेट अपने आप लग जाता है।',
+            en: 'When you book, the app shows the price per hour or per acre before you confirm, so there are no surprises.',
+            hi: 'बुकिंग करते समय पक्का करने से पहले ही ऐप घंटे या एकड़ का दाम दिखा देता है, ताकि बाद में कोई हैरानी न हो।',
           },
-    go: (who) => (who === 'staff' ? '/groups' : '/kisan/book'),
+    go: (who) => (who === 'staff' ? '/bookings/new' : '/kisan/book'),
   },
   {
     id: 'myBookings',

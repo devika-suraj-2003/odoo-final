@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { cn } from '@/lib/utils'
 
 /**
@@ -270,7 +271,8 @@ const std = (color: string, roughness = 0.85, metalness = 0) => new THREE.MeshSt
 
 /** A soft, lumpy foliage blob, darker underneath */
 function foliageGeometry(seed: number) {
-  const geo = new THREE.IcosahedronGeometry(1, 4)
+  // Detail 2 keeps the blobs lumpy at a third of the triangles: there are thousands of them
+  const geo = new THREE.IcosahedronGeometry(1, 2)
   const pos = geo.attributes.position as THREE.BufferAttribute
   const v = new THREE.Vector3()
   const colors = new Float32Array(pos.count * 3)
@@ -285,6 +287,51 @@ function foliageGeometry(seed: number) {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   geo.computeVertexNormals()
   return geo
+}
+
+/** Materials that look the same can share one draw call */
+function matKey(m: THREE.Material) {
+  const s = m as THREE.MeshStandardMaterial
+  if (!s.isMeshStandardMaterial || s.map) return m.uuid
+  return [s.color.getHex(), s.roughness, s.metalness, s.side, s.transparent, s.opacity, s.emissive.getHex(), s.emissiveIntensity, s.vertexColors].join('|')
+}
+
+/**
+ * Merges the still parts under `root` into one mesh per material, so a tractor or the whole village is a handful
+ * of draw calls instead of hundreds. A child marked `userData.own` (a spinning wheel) is merged on its own.
+ */
+function mergeStatic(root: THREE.Object3D) {
+  root.updateMatrixWorld(true)
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert()
+  const sets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; meshes: THREE.Mesh[] }>()
+  const visit = (o: THREE.Object3D) => {
+    for (const c of [...o.children]) {
+      if (c.userData.own) { mergeStatic(c); continue }
+      const m = c as THREE.Mesh
+      if (m.isMesh && !Array.isArray(m.material) && !m.children.length) {
+        const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
+        for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k)
+        if (!geo.attributes.uv || !geo.attributes.normal) continue
+        geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, m.matrixWorld))
+        const key = matKey(m.material)
+        const set = sets.get(key) ?? { mat: m.material, geos: [], meshes: [] }
+        set.geos.push(geo)
+        set.meshes.push(m)
+        sets.set(key, set)
+      } else visit(c)
+    }
+  }
+  visit(root)
+  for (const { mat, geos, meshes } of sets.values()) {
+    if (meshes.length < 2) continue
+    const merged = mergeGeometries(geos)
+    if (!merged) continue
+    for (const m of meshes) m.removeFromParent()
+    const one = new THREE.Mesh(merged, mat)
+    one.castShadow = true
+    one.receiveShadow = true
+    root.add(one)
+  }
 }
 
 type Tractor = { group: THREE.Group; wheels: { mesh: THREE.Object3D; r: number }[] }
@@ -339,6 +386,7 @@ function buildTractor(paint: string, withTrolley: boolean): Tractor {
     holder.position.set(x, r, z)
     g.add(holder)
     const spin = new THREE.Group()
+    spin.userData.own = true
     holder.add(spin)
     const tyreGeo = new THREE.CylinderGeometry(r, r, w, 28)
     tyreGeo.rotateX(Math.PI / 2)
@@ -382,6 +430,7 @@ function buildTractor(paint: string, withTrolley: boolean): Tractor {
     add(new THREE.BoxGeometry(0.8, 0.08, 0.1), darkM, -1.45, 0.62)
     add(rbox(0.6, 0.45, 1.7, 0.06), std('#2f5e86', 0.45, 0.4), -1.95, 0.5)
   }
+  mergeStatic(g)
   return { group: g, wheels }
 }
 
@@ -463,11 +512,39 @@ export function FarmScene3D({ className }: { className?: string }) {
     }
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const small = window.innerWidth < 700
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.5 : 1.75))
+    // Quality steps. The scene starts at the top step a device can likely hold and steps down by itself
+    // when frames come too slowly, so laptops with built-in graphics stay smooth.
+    const TIERS = [
+      { dpr: 1.25, fps: 60, shadowEvery: 2, windEvery: 2 },
+      { dpr: 1, fps: 45, shadowEvery: 4, windEvery: 3 },
+      { dpr: 0.8, fps: 30, shadowEvery: 8, windEvery: 4 },
+    ]
+    // Start one step low and climb when frames are easy, so a weak laptop never stutters at the start.
+    // Built-in graphics (Intel, Mali, Adreno) start at the lowest step.
+    const cores = navigator.hardwareConcurrency || 8
+    let gpu = ''
+    try {
+      const gl = renderer.getContext()
+      const info = gl.getExtension('WEBGL_debug_renderer_info')
+      gpu = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))
+    } catch { /* unknown GPU: use the middle step */ }
+    const builtIn = /intel|uhd|iris|mali|adreno|swiftshader|llvmpipe|basic render/i.test(gpu)
+    let tier = builtIn || small || cores <= 4 ? 2 : 1
+    let steppedDown = false
+    const host3d = host.parentElement
+    const applyTier = () => {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, TIERS[tier].dpr))
+      if (host3d) host3d.dataset.tier = String(tier)
+    }
+    applyTier()
     renderer.toneMapping = THREE.NeutralToneMapping
     renderer.toneMappingExposure = 0.8
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    // Plain PCF with a blur radius looks almost the same as PCFSoft and costs far less
+    renderer.shadowMap.type = THREE.PCFShadowMap
+    // The sun never moves: shadows are drawn again only every few frames, for the tractors and the wind
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.needsUpdate = true
     renderer.domElement.style.display = 'block'
     renderer.domElement.setAttribute('aria-hidden', 'true')
     host.appendChild(renderer.domElement)
@@ -503,7 +580,7 @@ export function FarmScene3D({ className }: { className?: string }) {
     const sun = new THREE.DirectionalLight('#ffd9a6', 3.8)
     sun.position.copy(sunDir).multiplyScalar(120)
     sun.castShadow = true
-    sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048)
+    sun.shadow.mapSize.set(small ? 1024 : 1536, small ? 1024 : 1536)
     const sc = sun.shadow.camera
     sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 20; sc.far = 300
     sun.shadow.bias = -0.0004
@@ -525,7 +602,7 @@ export function FarmScene3D({ className }: { className?: string }) {
     const pondSpot = { x: -18, z: -24, r: 4.5 }
 
     // Terrain with a painted ground texture
-    const texSize = small ? 2048 : 4096
+    const texSize = small ? 2048 : 3072
     const groundTex = new THREE.CanvasTexture(paintGround(texSize, fields, [loopA, loopB], pondSpot))
     groundTex.colorSpace = THREE.SRGBColorSpace
     groundTex.anisotropy = renderer.capabilities.getMaxAnisotropy()
@@ -656,15 +733,18 @@ export function FarmScene3D({ className }: { className?: string }) {
       return { mesh, list }
     })
 
-    // Village
+    // Village: built house by house, then merged into a few draw calls
+    const village = new THREE.Group()
     for (let i = 0; i < 14; i++) {
       const x = 22 + (i % 5) * 4 + r() * 1.4
       const z = -37 + Math.floor(i / 5) * 5.5 + r() * 1.4
       const h = buildHouse(r)
       h.position.set(x, height(x, z) - 0.1, z)
       h.rotation.y = -0.4 + r() * 0.25
-      scene.add(h)
+      village.add(h)
     }
+    mergeStatic(village)
+    scene.add(village)
 
     // Pond that reflects the sky
     const pondGeo = new THREE.CircleGeometry(1, 48)
@@ -728,7 +808,7 @@ export function FarmScene3D({ className }: { className?: string }) {
       camera.aspect = w / h
       camera.fov = w < 700 ? 50 : 34
       camera.updateProjectionMatrix()
-      if (reduced) frame(0)
+      if (reduced || !running) { renderer.shadowMap.needsUpdate = true; frame(0) }
     }
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 }
     const onMove = (e: PointerEvent) => {
@@ -757,8 +837,11 @@ export function FarmScene3D({ className }: { className?: string }) {
     const lenB = loopB.getLength()
     const SPEED = 3
 
+    let frameNo = 0
     function frame(dt: number) {
+      frameNo++
       const now = performance.now() / 1000
+      const tq = TIERS[tier]
       mouse.x += (mouse.tx - mouse.x) * Math.min(1, dt * 2.5)
       mouse.y += (mouse.ty - mouse.y) * Math.min(1, dt * 2.5)
 
@@ -791,8 +874,8 @@ export function FarmScene3D({ className }: { className?: string }) {
         d.s.material.opacity = 0.45 * (1 - d.life)
       }
 
-      // Wind in the trees
-      for (const { mesh, list } of foliageMeshes) {
+      // Wind in the trees: thousands of blobs, so not on every frame
+      if (dt === 0 || frameNo % tq.windEvery === 0) for (const { mesh, list } of foliageMeshes) {
         for (const b of list) {
           const sx = Math.sin(now * 1.1 + b.phase) * b.amp
           const sz = Math.cos(now * 0.8 + b.phase) * b.amp * 0.6
@@ -817,23 +900,56 @@ export function FarmScene3D({ className }: { className?: string }) {
         b.r.rotation.x = -flap
       })
 
+      if (frameNo % tq.shadowEvery === 0) renderer.shadowMap.needsUpdate = true
       renderer.render(scene, camera)
     }
 
     let raf = 0
     let last = performance.now()
     let running = false
+    // Watch the real frame rate for 2 seconds at a time; step down when it is well under the target
+    let watchFrom = 0
+    let watchFrames = 0
+    let slowWindows = 0
+    let fastWindows = 0
     const loop = () => {
+      raf = requestAnimationFrame(loop)
       const t = performance.now()
+      const target = TIERS[tier].fps
+      // Skip screen refreshes to hold the tier's frame rate (a little early, so 60 Hz screens get 30 or 45 cleanly)
+      if (t - last < 1000 / target - 2) return
       const dt = Math.min(0.05, (t - last) / 1000)
       last = t
       frame(dt)
-      raf = requestAnimationFrame(loop)
+      watchFrames++
+      if (t - watchFrom >= 2000) {
+        const fps = (watchFrames * 1000) / (t - watchFrom)
+        slowWindows = fps < target * 0.8 ? slowWindows + 1 : 0
+        fastWindows = fps >= target * 0.95 ? fastWindows + 1 : 0
+        if (slowWindows >= 2 && tier < TIERS.length - 1) {
+          tier++
+          steppedDown = true
+          slowWindows = 0
+          applyTier()
+          resize()
+        } else if (fastWindows >= 3 && tier > 0 && !steppedDown) {
+          // Smooth for 6 seconds: try one step nicer. A step down later stops the climbing for good.
+          tier--
+          fastWindows = 0
+          applyTier()
+          resize()
+        }
+        watchFrom = t
+        watchFrames = 0
+      }
     }
+    let onScreen = true
     const start = () => {
-      if (running || reduced) return
+      if (running || reduced || document.hidden || !onScreen) return
       running = true
       last = performance.now()
+      watchFrom = last
+      watchFrames = 0
       raf = requestAnimationFrame(loop)
     }
     const stop = () => {
@@ -841,6 +957,13 @@ export function FarmScene3D({ className }: { className?: string }) {
       cancelAnimationFrame(raf)
     }
     const onVis = () => (document.hidden ? stop() : start())
+    // Stop drawing while the scene is scrolled out of view
+    const io = new IntersectionObserver(([e]) => {
+      onScreen = e.isIntersecting
+      if (onScreen) start()
+      else stop()
+    })
+    io.observe(host)
 
     const ro = new ResizeObserver(resize)
     ro.observe(host)
@@ -856,6 +979,7 @@ export function FarmScene3D({ className }: { className?: string }) {
     return () => {
       stop()
       ro.disconnect()
+      io.disconnect()
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('scroll', readScroll)
       document.removeEventListener('visibilitychange', onVis)

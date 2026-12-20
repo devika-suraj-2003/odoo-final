@@ -73,6 +73,7 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
         <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           {t('kisan.demoCode')} <span className="font-mono text-lg font-semibold tracking-[0.3em]">{otp.demoCode}</span>
           {otp.textHi && <p className="mt-1 font-deva text-xs leading-relaxed">{otp.textHi}</p>}
+          {otp.smsError && <p className="mt-2 text-xs text-amber-800">{t('kisan.smsFailed', { reason: otp.smsError })}</p>}
         </div>
       )}
       <div className="space-y-1.5">
@@ -85,7 +86,7 @@ export function KisanLoginCard({ showBack = true }: { showBack?: boolean }) {
   const resend = <button type="button" className="w-full text-sm text-primary underline-offset-4 hover:underline" disabled={busy} onClick={sendCode}>{t('kisan.resend')}</button>
 
   return (
-    <div className="land-card w-full rounded-3xl border border-white/80 bg-white/80 p-6 shadow-[0_30px_80px_-20px_rgba(29,58,36,0.45)] backdrop-blur-xl sm:p-8" style={{ '--d': '220ms' } as React.CSSProperties}>
+    <div className="land-card w-full rounded-3xl border border-white/80 bg-[rgb(255_254_250/0.93)] p-6 shadow-[0_30px_80px_-20px_rgba(29,58,36,0.45)] sm:p-8" style={{ '--d': '220ms' } as React.CSSProperties}>
       <span className="grid size-12 place-items-center rounded-2xl bg-green-50 text-green-700"><Sprout className="size-6" /></span>
       <h1 className="mt-4 text-2xl font-semibold tracking-tight">{mode === 'login' ? t('kisan.loginTitle') : t('kisan.signupTitle')}</h1>
       <p className="mt-1.5 text-sm text-muted-foreground">{mode === 'login' ? t('kisan.loginSub') : t('kisan.signupSub')}</p>
@@ -217,7 +218,7 @@ export function KisanLogin() {
         <div className="logo-float">
           <Logo large subtitle={t('kisan.portal')} />
         </div>
-        <LanguageMenu variant="outline" className="border-white/70 bg-white/70 backdrop-blur-md" />
+        <LanguageMenu variant="outline" className="border-white/70 bg-white/85" />
       </header>
 
       <section className="relative z-10 mx-auto grid w-full max-w-[1240px] flex-1 items-center gap-10 px-5 pt-4 pb-12 sm:px-8 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-16">
@@ -231,7 +232,7 @@ export function KisanLogin() {
               { icon: BadgeIndianRupee, title: t('kisan.heroPrice'), sub: t('kisan.heroPriceSub') },
               { icon: BookOpenText, title: t('kisan.heroKhata'), sub: t('kisan.heroKhataSub') },
             ].map(({ icon: Icon, title, sub }, i) => (
-              <div key={title} className="land-enter flex max-w-md gap-3 rounded-2xl bg-green-950/80 p-4 text-white shadow-lg backdrop-blur" style={{ '--d': `${280 + i * 80}ms` } as React.CSSProperties}>
+              <div key={title} className="land-enter flex max-w-md gap-3 rounded-2xl bg-green-950/85 p-4 text-white shadow-lg" style={{ '--d': `${280 + i * 80}ms` } as React.CSSProperties}>
                 <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/10"><Icon className="size-5 text-green-300" /></span>
                 <div><div className="text-sm font-medium">{title}</div><div className="text-xs text-green-100/70">{sub}</div></div>
               </div>

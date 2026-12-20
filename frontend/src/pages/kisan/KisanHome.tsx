@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
-import { BookOpenText, CalendarCheck, IndianRupee, PlusCircle, Sprout, UsersRound } from 'lucide-react'
+import { BookOpenText, CalendarCheck, IndianRupee, PlusCircle, Sprout } from 'lucide-react'
 import { farmerApi } from '@/api/farmerApi'
 import { MachineIcon } from '@/components/MachineIcon'
 import { PageHeader } from '@/components/PageHeader'
@@ -29,11 +29,10 @@ export function KisanHome() {
         <Button asChild size="lg" className="h-12 px-6 text-base"><Link to="/kisan/book"><PlusCircle className="size-5" /> {t('kisan.bookCta')}</Link></Button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label={t('kisan.upcoming')} value={upcoming.length} icon={CalendarCheck} tone="green" hint={upcoming[0]?.start ? format(parseISO(upcoming[0].start), 'EEE d MMM, h:mm a') : undefined} />
         <StatCard label={t('kisan.due')} value={formatRupees(Math.max(0, m?.balance ?? 0))} icon={IndianRupee} tone="rose" />
         <StatCard label={t('kisan.jobsDone')} value={doneCount} icon={Sprout} tone="amber" />
-        <StatCard label={t('kisan.group')} value={m?.group?.name ?? '-'} icon={UsersRound} tone="sky" hint={m?.group ? t('kisan.groupHint') : t('kisan.noGroup')} />
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">

@@ -326,7 +326,7 @@ File: `farmerApp.ts`. For `/kisan` and the sign-up on the home page. A farmer's 
 #### POST /api/farmer/otp
 - **Auth:** Public. A 4-digit code for a phone, to log in or sign up. The phone may be new.
 - **Request:** `{ "phone": "9893011122" }`
-- **Response 200:** `{ "sent": false, "minutes": 10, "demoCode": "4821", "textHi": "राम राम, धरती ऐप के लिए आपका कोड 4821 है। ..." }`. It works once, for 10 minutes and 3 tries, and replaces the last one. No real SMS is sent: it is saved as a FARMER_CODE message. `demoCode` and `textHi` are for showing it on screen, and are left out when `NODE_ENV=production`.
+- **Response 200:** `{ "sent": false, "minutes": 10, "demoCode": "4821", "textHi": "राम राम, धरती ऐप के लिए आपका कोड 4821 है। ..." }`. It works once, for 10 minutes and 3 tries, and replaces the last one. No real SMS is sent: it is saved as a FARMER_CODE message. `demoCode` and `textHi` are for showing it on screen, and are left out when `NODE_ENV=production`. With `SMS_PROVIDER` set in .env (`smsgate`, `fast2sms` or `twilio`, see .env.example) the code goes out as a real SMS and the answer is `{ "sent": true, "minutes": 10 }` with no code. If that SMS fails, outside production the answer is the demo one plus `smsError`; in production it is a 429.
 - **Errors:** 429 asked again within 30 seconds
 
 #### POST /api/farmer/register
@@ -1469,4 +1469,5 @@ For Dhananjay. The frontend is already changed where it had to be.
 | Message events | New FARMER_CODE |
 | Farmer | New `photo`, `address`, `aadhaarLast4` (only the last 4 digits are kept). Only GET /farmer/me sends them |
 | PATCH /farmer/profile, POST/PATCH/DELETE /farmer/fields, GET /farmer/usage | New, for the farmer's profile page |
+| POST /farmer/otp | Real SMS again when `SMS_PROVIDER` is set (services/smsGateway.ts: SMSGate, Fast2SMS or Twilio). Without it, the demo code as before |
 | Database | Migration `farmer_accounts`: new table `FarmerCode`. Passwords stay in `FarmerLogin` |

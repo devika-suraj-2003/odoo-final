@@ -42,7 +42,6 @@ const GO_LABELS: Record<string, string> = {
   '/queue/manage': 'nav.queue',
   '/queue': 'nav.queue',
   '/farmers': 'nav.farmers',
-  '/groups': 'nav.groups',
   '/rain': 'nav.rain',
   '/tools': 'nav.tools',
   '/khata': 'nav.billing',
@@ -728,7 +727,6 @@ export function ShashiAssistant() {
                             <p className="flex items-center gap-1.5 font-medium text-stone-900"><CalendarDays className="size-4 text-[#1f6b3d]" />{when(m.plan.start)}</p>
                             <p>
                               ₹{m.plan.quote.rate.toLocaleString('en-IN')} / {t(m.plan.quote.unit === 'ACRE' ? 'kisan.acre' : 'kisan.hour')} · ≈ ₹{m.plan.quote.total.toLocaleString('en-IN')}
-                              {m.plan.quote.groupRate && <span className="ml-1.5 rounded-full bg-[#1f6b3d] px-1.5 py-px text-[10px] font-semibold text-white">{t('kisan.groupRate')}</span>}
                             </p>
                             {m.planState === 'open' ? (
                               <div className="flex gap-2 pt-1">

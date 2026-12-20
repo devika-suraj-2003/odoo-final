@@ -125,7 +125,6 @@ export function KisanBook() {
                 </div>
                 <div className="mt-1 text-sm text-muted-foreground">
                   {formatRupees(q.rate)} / {q.unit === 'HOUR' ? t('kisan.hour') : t('kisan.acre')} × {q.estQty}
-                  {q.groupRate && <span className="ml-2 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">{t('kisan.groupRate')}</span>}
                 </div>
               </div>
               <div className="border-t pt-4">

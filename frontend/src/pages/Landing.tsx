@@ -25,12 +25,15 @@ export function Landing() {
       return
     }
     let raf = 0
+    let lastP = ''
     const update = () => {
       raf = 0
       const vh = window.innerHeight
       const top = el.getBoundingClientRect().top
       const p = Math.min(1, Math.max(0, (vh - top) / (vh * 0.75)))
-      el.style.setProperty('--p', p.toFixed(3))
+      // Only touch the style when the value moves, so scrolling the top of the page costs nothing here
+      const next = p.toFixed(3)
+      if (next !== lastP) { el.style.setProperty('--p', next); lastP = next }
       if (p > 0.45) el.classList.add('is-in')
       if (p > 0.7) setStatsOn(true)
       // Out of sight (below or above): reset instantly, so the pop-in plays again next time
@@ -64,13 +67,13 @@ export function Landing() {
         <div className="logo-float">
           <Logo large subtitle={t('app.tagline')} />
         </div>
-        <LanguageMenu variant="outline" className="border-white/70 bg-white/70 backdrop-blur-md" />
+        <LanguageMenu variant="outline" className="border-white/70 bg-white/85" />
       </header>
 
       {/* Hero: headline on the left, sign-in card on the right */}
       <section className="relative z-10 mx-auto grid w-full max-w-[1240px] items-center gap-10 px-5 pt-4 pb-16 sm:px-8 lg:min-h-[calc(100dvh-84px)] lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:pb-24">
         <div className="max-w-xl">
-          <span className="land-enter inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/70 px-3 py-1.5 text-xs font-medium text-green-800 shadow-sm backdrop-blur-md" style={{ '--d': '80ms' } as React.CSSProperties}>
+          <span className="land-enter inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-medium text-green-800 shadow-sm" style={{ '--d': '80ms' } as React.CSSProperties}>
             <Sprout className="size-3.5" /> {t('land.eyebrow')}
           </span>
           <h1 className="land-enter mt-5 text-[40px] leading-[1.05] font-bold tracking-tight text-balance text-green-950 sm:text-[56px]" style={{ '--d': '160ms' } as React.CSSProperties}>
@@ -83,7 +86,7 @@ export function Landing() {
               { icon: ShieldCheck, label: t('hero.pillClash') },
               { icon: Volume2, label: t('hero.pillHindi') },
             ].map(({ icon: Icon, label }) => (
-              <span key={label} className="inline-flex items-center gap-1.5 rounded-full bg-green-950/80 px-3 py-1.5 text-xs font-medium text-white shadow-sm backdrop-blur">
+              <span key={label} className="inline-flex items-center gap-1.5 rounded-full bg-green-950/85 px-3 py-1.5 text-xs font-medium text-white shadow-sm">
                 <Icon className="size-3.5 text-green-300" /> {label}
               </span>
             ))}
@@ -94,7 +97,7 @@ export function Landing() {
             className="land-enter group mt-10 hidden items-center gap-2 text-sm font-medium text-green-900 lg:inline-flex"
             style={{ '--d': '400ms' } as React.CSSProperties}
           >
-            <span className="grid size-9 place-items-center rounded-full border border-green-900/20 bg-white/70 backdrop-blur transition-transform group-hover:translate-y-0.5">
+            <span className="grid size-9 place-items-center rounded-full border border-green-900/20 bg-white/85 transition-transform group-hover:translate-y-0.5">
               <ChevronDown className="size-4 animate-bounce" />
             </span>
             {t('land.see')}
