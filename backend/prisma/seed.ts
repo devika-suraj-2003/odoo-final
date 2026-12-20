@@ -1,6 +1,10 @@
 import "dotenv/config";
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
+import { dateText, machineLabel, timeText } from "../src/messages/format";
+import { templates } from "../src/messages/templates";
+import { prisma as appPrisma } from "../src/lib/prisma";
+import { giveSampleHistory } from "../src/services/sampleHistory";
 import { PrismaClient, type Prisma, type AreaUnit, type Crop, type MachineType, type Role, type Season, type Unit } from "@prisma/client";
 
 const prisma = new PrismaClient();
@@ -858,6 +862,13 @@ async function main() {
   // ---------- Fuller demo: two months of finished work, the next ten days booked, tools out ----------
   // Every row has a fixed id, so running the seed again adds nothing twice.
   await seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs, machines, machinesByType, tools });
+  await seedTopUp({ operators, persistedFarmers, districtIds, machines });
+
+  // Farmers who signed up themselves (not the demo numbers) get six or more of everything too:
+  // the same top-up that runs when they log in.
+  const selfRegistered = await prisma.farmer.findMany({ where: { NOT: { phone: { startsWith: "97000" } } }, select: { id: true } });
+  for (const farmer of selfRegistered) await giveSampleHistory(farmer.id);
+  if (selfRegistered.length) console.log(`Sample data topped up for ${selfRegistered.length} self-registered farmer(s).`);
 
   console.log("Seed data is ready (safe to run again).");
 }
@@ -869,6 +880,7 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
+    await appPrisma.$disconnect();
   });
 
 type DemoField = { id: string; farmerId: string; villageId: string; districtId: string; acres: number; crop: Crop };
@@ -926,11 +938,28 @@ async function seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs
   const allFields = [...fieldSpecs, ...secondFields];
   const demoFarmerField = fieldSpecs[0]; // farmer 9700000000, the farmer-app demo login
 
+  // Every booking id this demo can make. Only these are ever changed or removed, so a real booking made in the
+  // app is never touched, and the demo plans around real bookings instead of on top of them.
+  const oursSet = new Set<string>();
+  for (const type of Object.keys(TYPE_OFFSET) as MachineType[]) {
+    for (const base of [HISTORY_TOKEN, UPCOMING_TOKEN]) {
+      for (let n = 0; n < 1000; n++) oursSet.add(seedId(`more-booking:${type}:${base + TYPE_OFFSET[type] + n}`));
+    }
+  }
+  for (let offset = -90; offset <= 0; offset++) {
+    for (let half = 12; half <= 36; half++) oursSet.add(seedId(`more-booking:gautham-today:${istDay(istAt(offset, 12))}:${half}`));
+  }
+  const ours = [...oursSet];
+
   // ---- Which machine, tractor and operator is already busy in which half-day ----
-  const existing = await prisma.booking.findMany({
-    where: { start: { not: null }, token: { lt: HISTORY_TOKEN }, status: { not: "CANCELLED" } },
-    select: { machineId: true, tractorId: true, operatorId: true, start: true },
-  });
+  // The first demo bookings, sample history made at login and real bookings from the app all count.
+  const existing = (await prisma.booking.findMany({
+    where: { start: { not: null }, status: { not: "CANCELLED" } },
+    select: { id: true, machineId: true, tractorId: true, operatorId: true, start: true, end: true },
+  })).filter((b) => !oursSet.has(b.id));
+  // Numbers real bookings already use: the demo skips them.
+  const usedTokens = new Set((await prisma.booking.findMany({ where: { season: "RABI" }, select: { id: true, machineType: true, token: true } }))
+    .filter((b) => !oursSet.has(b.id)).map((b) => `${b.machineType}:${b.token}`));
   const taken = new Set<string>();
   const key = (id: string, date: Date) => `${id}:${istDay(date)}:${slotOf(date)}`;
   for (const booking of existing) {
@@ -966,12 +995,17 @@ async function seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs
     // The demo farmer gets one job about every two weeks, so the farmer app shows a history too.
     const field = pick % 35 === 0 ? demoFarmerField : allFields[(pick * 37) % allFields.length];
     const hourly = machineType === "TRACTOR_ROTAVATOR" || machineType === "TRACTOR";
-    const qty = hourly ? (machineType === "TRACTOR" ? 2 : 3) + Math.floor(roll(`q:${machine.id}:${offset}`) * (machineType === "TRACTOR" ? 3 : 4)) : Number(Math.max(1, field.acres).toFixed(2));
+    // Sizes come from the slot, not the field, so a re-run that gives the job to another farmer keeps its times.
+    // Morning rotavator work ends by 12:30, before the afternoon jobs.
+    const qty = hourly
+      ? (machineType === "TRACTOR" ? 2 : 3) + Math.floor(roll(`q:${machine.id}:${offset}`) * 3)
+      : 1 + Math.floor(roll(`a:${machine.id}:${offset}`) * 8) * 0.5;
     const hours = hourly ? qty : Math.min(5, Math.max(1, qty * 0.75));
     // Each machine type gets its own number range, so two cards never show the same number.
     const base = (offset < 0 ? HISTORY_TOKEN : UPCOMING_TOKEN) + TYPE_OFFSET[machineType];
     const counterKey = `${machineType}:${base}`;
-    const token = base + (tokens.get(counterKey) ?? 0);
+    let token = base + (tokens.get(counterKey) ?? 0);
+    while (usedTokens.has(`${machineType}:${token}`)) token += 1;
     tokens.set(counterKey, token - base + 1);
     for (const id of [machine.id, tractor?.id, operator.id]) if (id) taken.add(key(id, start));
     plans.push({
@@ -1009,6 +1043,31 @@ async function seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs
     }
   }
 
+  // Gautham's "My jobs" shows six jobs today: short tractor-only jobs fill the free gaps in his day.
+  if (gautham) {
+    const busy = (id: string) => plans.filter((p) => p.offset === 0 && (p.operatorId === id || p.machine.id === id || p.tractorId === id));
+    const others = existing.filter((b) => b.end).map((b) => ({ ids: [b.machineId, b.tractorId, b.operatorId], start: b.start!, end: b.end! }));
+    const overlaps = (id: string, start: Date, end: Date) =>
+      [...busy(id), ...others.filter((b) => b.ids.includes(id))]
+        .some((p) => start.getTime() < p.end.getTime() + 30 * 60_000 && end.getTime() + 30 * 60_000 > p.start.getTime());
+    for (let half = 12; half <= 36 && busy(gautham.id).length < 6; half++) {
+      const start = istAt(0, Math.floor(half / 2), (half % 2) * 30); // 6:00 to 18:00 IST
+      const end = new Date(start.getTime() + 3_600_000);
+      if (overlaps(gautham.id, start, end)) continue;
+      const tractor = tractors.find((t) => !overlaps(t.id, start, end));
+      if (!tractor) continue;
+      const base = UPCOMING_TOKEN + TYPE_OFFSET.TRACTOR + 900;
+      const token = base + half; // one id and token per half hour, so a re-run lands on the same rows
+      if (usedTokens.has(`TRACTOR:${token}`)) continue;
+      pick += 1;
+      plans.push({
+        id: seedId(`more-booking:gautham-today:${istDay(start)}:${half}`), token, machineType: "TRACTOR", machine: tractor, tractorId: null,
+        operatorId: gautham.id, field: allFields[(pick * 37) % allFields.length], start, end, unit: "HOUR", qty: 1, offset: 0,
+      });
+    }
+  }
+
+
   const now = Date.now();
   const statusOf = (p: Plan) => (p.end.getTime() <= now ? "DONE" : p.start.getTime() <= now ? "IN_PROGRESS" : "CONFIRMED");
 
@@ -1016,7 +1075,7 @@ async function seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs
   // so a re-run never leaves two bookings on one slot.
   const keep = new Set(plans.map((p) => p.id));
   const stale = await prisma.booking.findMany({
-    where: { token: { gte: HISTORY_TOKEN }, season: "RABI", createdBy: ownerId, id: { notIn: [...keep] } },
+    where: { id: { in: ours.filter((id) => !keep.has(id)) } },
     select: { id: true, job: { select: { id: true } } },
   });
   if (stale.length) {
@@ -1038,6 +1097,24 @@ async function seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs
     skipDuplicates: true,
   });
 
+  // Rows saved by an earlier run keep their old values: bring today's and the coming jobs in line with
+  // this run's plan, so a re-run never leaves two jobs on one machine or operator at the same time.
+  for (const p of plans.filter((x) => x.offset >= 0)) {
+    await prisma.booking.updateMany({
+      where: { id: p.id },
+      data: { machineId: p.machine.id, tractorId: p.tractorId, operatorId: p.operatorId, start: p.start, end: p.end, estQty: p.qty, status: statusOf(p) },
+    });
+  }
+
+  // Older versions of this seed gave some demo rows to self-registered farmers: give them back to the plan's
+  // farmer. Self-registered farmers get their own sample data from src/services/sampleHistory.ts instead.
+  const ownIds = new Set((await prisma.farmer.findMany({ where: { NOT: { phone: { startsWith: "97000" } } }, select: { id: true } })).map((f) => f.id));
+  const lent = (await prisma.booking.findMany({ where: { farmerId: { in: [...ownIds] } }, select: { id: true } })).map((b) => b.id).filter((id) => oursSet.has(id));
+  for (const p of plans.filter((x) => lent.includes(x.id))) {
+    await prisma.booking.updateMany({ where: { id: p.id }, data: { farmerId: p.field.farmerId, fieldId: p.field.id, crop: p.field.crop } });
+    await prisma.ledgerEntry.updateMany({ where: { id: { in: [seedId(`more-ledger:charge:${p.id}`), seedId(`more-ledger:pay:${p.id}`)] } }, data: { farmerId: p.field.farmerId } });
+  }
+
   // Jobs: finished ones with meter readings and a farmer sign-off; today's running one only started.
   const farmerName = new Map(persistedFarmers.map((f) => [f.id, f.name]));
   const started = plans.filter((p) => statusOf(p) !== "CONFIRMED");
@@ -1050,7 +1127,7 @@ async function seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs
         id: seedId(`more-job:${p.id}`), bookingId: p.id, startMeter, startedAt: p.start,
         endMeter: done ? Number((startMeter + hours).toFixed(2)) : null,
         endedAt: done ? p.end : null,
-        acresDone: done ? p.field.acres : null,
+        acresDone: done && p.unit === "ACRE" ? p.qty : done ? p.field.acres : null,
         confirmMethod: done ? (index % 3 ? "ON_SCREEN" as const : "OTP" as const) : null,
         confirmedByName: done ? farmerName.get(p.field.farmerId) : null,
         confirmedAt: done ? p.end : null,
@@ -1111,6 +1188,11 @@ async function seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs
     data: rentals.map((r) => ({ ...r, outCondition: "Good", outPhoto: photo, inPhoto: r.inAt ? photo : null, deposit: 1000, createdAt: r.outAt })),
     skipDuplicates: true,
   });
+  for (const r of rentals) {
+    // Older versions lent two of these to a self-registered farmer: give them back.
+    await prisma.toolRental.updateMany({ where: { id: r.id, farmerId: { in: [...ownIds] } }, data: { farmerId: r.farmerId } });
+    await prisma.ledgerEntry.updateMany({ where: { refType: "ToolRental", refId: r.id, farmerId: { in: [...ownIds] } }, data: { farmerId: r.farmerId } });
+  }
   const outNow = rentals.filter((r) => !r.inAt).map((r) => r.toolId);
   await prisma.tool.updateMany({ where: { id: { in: outNow } }, data: { status: "OUT" } });
   for (const r of rentals) {
@@ -1149,4 +1231,141 @@ async function seedFullerDemo({ ownerId, operators, persistedFarmers, fieldSpecs
 
   const upcoming = plans.filter((p) => statusOf(p) === "CONFIRMED").length;
   console.log(`Fuller demo: ${finished.length} finished jobs, ${started.length - finished.length} running, ${upcoming} coming bookings, ${secondFields.length} second fields, ${rentals.length} tool rentals.`);
+}
+
+/**
+ * Fills the smaller lists, so every page shows a good number of rows: breakdowns, parts, service records,
+ * messages, leaves, past pay, subsidy claims and rain readings. Fixed ids, so re-runs add nothing twice.
+ */
+async function seedTopUp({ operators, persistedFarmers, districtIds, machines }: {
+  operators: { id: string; name: string; hourlyPay: number }[];
+  persistedFarmers: { id: string; name: string; phone: string }[];
+  districtIds: Map<string, string>;
+  machines: { id: string; name: string; type: MachineType }[];
+}) {
+  const byName = (name: string) => machines.find((m) => m.name === name)!;
+  const at = (days: number, hour = 10) => new Date(Date.now() - days * 86_400_000 + (hour - 10) * 3_600_000);
+
+  // ---- Spare parts: a fuller store, two of them running low ----
+  const parts = [
+    { key: "hydraulic-oil", name: "Hydraulic oil 10 L", machineType: null, stock: 6, minStock: 2 },
+    { key: "fuel-filter", name: "Fuel filter", machineType: "TRACTOR_ROTAVATOR" as const, stock: 5, minStock: 3 },
+    { key: "drill-tine", name: "Seed drill tine", machineType: "SEED_DRILL" as const, stock: 2, minStock: 4 },
+    { key: "reaper-blade", name: "Straw reaper blade set", machineType: "STRAW_REAPER" as const, stock: 3, minStock: 2 },
+    { key: "tyre-tube", name: "Tractor tyre tube", machineType: "TRACTOR_ROTAVATOR" as const, stock: 4, minStock: 2 },
+    { key: "battery", name: "12 V battery", machineType: null, stock: 1, minStock: 2 },
+    { key: "grease", name: "Grease 1 kg", machineType: null, stock: 10, minStock: 3 },
+  ];
+  await prisma.sparePart.createMany({ data: parts.map(({ key, ...part }) => ({ id: seedId(`part:${key}`), ...part })), skipDuplicates: true });
+  const partId = (key: string) => seedId(`part:${key}`);
+
+  // ---- Breakdowns: six fixed ones in the history, and one being fixed now on the harvester in service ----
+  const fixed = [
+    { key: "t3-belt", machine: "Tractor 3", days: 40, text: "Fan belt slipping, engine heating", part: "fuel-filter", fixAfter: 1 },
+    { key: "sd2-tine", machine: "Seed Drill 2", days: 33, text: "Two tines broke on stony ground", part: "drill-tine", fixAfter: 0.5 },
+    { key: "t5-tyre", machine: "Tractor 5", days: 26, text: "Rear tyre puncture on the field road", part: "tyre-tube", fixAfter: 0.3 },
+    { key: "sr1-blade", machine: "Straw Reaper 1", days: 20, text: "Blades blunt, straw not cutting clean", part: "reaper-blade", fixAfter: 1 },
+    { key: "t1-battery", machine: "Tractor 1", days: 12, text: "Would not start in the morning", part: "battery", fixAfter: 0.2 },
+    { key: "t6-hydraulic", machine: "Tractor 6", days: 6, text: "Rotavator would not lift, hydraulic oil low", part: "hydraulic-oil", fixAfter: 0.4 },
+  ];
+  await prisma.breakdown.createMany({
+    data: [
+      ...fixed.map((b, i) => ({
+        id: seedId(`breakdown:${b.key}`), machineId: byName(b.machine).id, reportedBy: operators[(i + 1) % operators.length].id,
+        at: at(b.days, 9), description: b.text, partId: partId(b.part), status: "FIXED" as const, fixedAt: at(b.days - b.fixAfter, 15),
+      })),
+      { id: seedId("breakdown:harvester-1:service"), machineId: byName("Combine Harvester 1").id, reportedBy: operators[4 % operators.length].id, at: at(1, 8), description: "Air filter choked with dust, engine losing power", partId: seedId("part:air-filter"), status: "OPEN" as const },
+    ],
+    skipDuplicates: true,
+  });
+
+  // ---- Service records: every tractor, drill and reaper has had a service ----
+  await prisma.serviceRecord.createMany({
+    data: machines.filter((m) => m.type !== "HARVESTER").map((m, i) => ({
+      id: seedId(`service2:${m.id}`), machineId: m.id, atHours: m.type === "TRACTOR_ROTAVATOR" ? 300 + i * 25 : 0,
+      date: at(20 + i * 7), notes: m.type === "TRACTOR_ROTAVATOR" ? "Oil, oil filter and greasing before the Rabi season" : "Greased and checked before sowing",
+    })),
+    skipDuplicates: true,
+  });
+
+  // ---- Messages: the last ten days of texts to farmers ----
+  const fill = (lang: "hi" | "en", event: string, vars: Record<string, unknown>) =>
+    (templates as Record<string, Record<"hi" | "en", string>>)[event][lang].replace(/\{(\w+)\}/g, (_m, k: string) => {
+      const v = vars[k];
+      if (v === undefined) throw new Error(`needs ${k}`);
+      return typeof v === "object" && v ? (v as Record<string, string>)[lang] : String(v);
+    });
+  const render = (event: string, vars: Record<string, unknown>) => ({ textHi: fill("hi", event, vars), textEn: fill("en", event, vars) });
+  const kinds: [string, Record<string, unknown>][] = [
+    ["BOOKING_CONFIRMED", { machine: machineLabel.TRACTOR_ROTAVATOR, token: 6004, date: dateText(at(-1)), time: timeText(at(-1, 8)) }],
+    ["TOKEN_ISSUED", { machine: machineLabel.SEED_DRILL, token: 8003 }],
+    ["OPERATOR_ON_WAY", { machine: machineLabel.TRACTOR_ROTAVATOR, operatorName: "Gautham", token: 6002 }],
+    ["JOB_OTP", { otp: "4821" }],
+    ["BILL_READY", { amount: "3,300", link: "http://localhost:5173/bill/demo" }],
+    ["PAYMENT_RECEIVED", { amount: "2,200", balance: "0" }],
+    ["PAYMENT_REMINDER", { amount: "4,400", link: "http://localhost:5173/bill/demo", days: 34 }],
+    ["TOOL_OVERDUE", { tool: "SPR-05", days: 2 }],
+    ["DEPOSIT_REFUND", { tool: "PMP-03", amount: "1,000" }],
+    ["RAIN_DELAY", { machine: machineLabel.SEED_DRILL, token: 8001, date: dateText(at(-2)), time: timeText(at(-2, 13)) }],
+    ["BREAKDOWN_NEW_TIME", { machine: machineLabel.TRACTOR_ROTAVATOR, token: 6007, date: dateText(at(-3)), time: timeText(at(-3, 8)) }],
+    ["STUBBLE_WARNING", {}],
+  ];
+  const messages = [];
+  for (let i = 0; i < 24; i++) {
+    const [event, vars] = kinds[i % kinds.length];
+    const farmer = persistedFarmers[(i * 13 + 2) % persistedFarmers.length];
+    try {
+      const text = render(event, { farmerName: farmer.name, ...vars });
+      messages.push({ id: seedId(`message:topup:${i}`), farmerId: farmer.id, phone: farmer.phone, event, ...text, channel: (i % 3 ? "SMS" : "WHATSAPP") as "SMS" | "WHATSAPP", status: (i === 7 ? "FAILED" : "SENT") as "SENT" | "FAILED", createdAt: at(i * 0.4, 9 + (i % 8)) });
+    } catch {
+      // A template that needs other details is skipped.
+    }
+  }
+  await prisma.message.createMany({ data: messages, skipDuplicates: true });
+
+  // ---- Operator leave: past leaves and one coming ----
+  const leaves = [
+    [2, -30, -29, "Sick, fever"], [3, -22, -22, "Bank work in town"], [4, -15, -13, "Sister's wedding"],
+    [5, -9, -9, "Child unwell"], [6, -4, -4, "Mandi visit for own crop"], [7, 5, 6, "Village fair"],
+  ] as const;
+  await prisma.operatorLeave.createMany({
+    data: leaves.map(([op, from, to, reason], i) => ({
+      id: seedId(`leave:topup:${i}`), operatorId: operators[op % operators.length].id, from: at(-from, 6), to: at(-to, 20), reason,
+    })),
+    skipDuplicates: true,
+  });
+
+  // ---- Operator pay: the five weeks before last week, everyone paid ----
+  const IST = 330 * 60_000;
+  const ist = new Date(Date.now() + IST);
+  const thisMonday = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - ((ist.getUTCDay() + 6) % 7)) - IST;
+  const pay = [];
+  for (let week = 2; week <= 6; week++) {
+    const from = new Date(thisMonday - week * 7 * 86_400_000);
+    const to = new Date(from.getTime() + 7 * 86_400_000 - 1);
+    for (const [i, op] of operators.entries()) {
+      const hours = 30 + ((i * 7 + week * 3) % 16);
+      pay.push({ id: seedId(`pay:${op.id}:week-${week}`), operatorId: op.id, periodFrom: from, periodTo: to, hours, amount: hours * op.hourlyPay, paidAt: new Date(to.getTime() + 86_400_000) });
+    }
+  }
+  await prisma.operatorPayment.createMany({ data: pay, skipDuplicates: true });
+
+  // ---- Subsidy claims: one per machine group ----
+  await prisma.subsidyClaim.createMany({
+    data: [
+      { id: seedId("subsidy:tractor-1"), machineId: byName("Tractor 1").id, scheme: "SMAM", amount: 340000, status: "RECEIVED" as const, appliedAt: at(300), approvedAt: at(240), receivedAt: at(200) },
+      { id: seedId("subsidy:tractor-3"), machineId: byName("Tractor 3").id, scheme: "SMAM", amount: 340000, status: "APPROVED" as const, appliedAt: at(150), approvedAt: at(60) },
+      { id: seedId("subsidy:seed-drill-1"), machineId: byName("Seed Drill 1").id, scheme: "MP e-Krishi Yantra Anudan", amount: 38000, status: "RECEIVED" as const, appliedAt: at(200), approvedAt: at(160), receivedAt: at(120) },
+      { id: seedId("subsidy:straw-reaper-1"), machineId: byName("Straw Reaper 1").id, scheme: "CRM (crop residue)", amount: 150000, status: "APPLIED" as const, appliedAt: at(25) },
+      { id: seedId("subsidy:seed-drill-3"), machineId: byName("Seed Drill 3").id, scheme: "SMAM", amount: 38000, status: "APPLIED" as const, appliedAt: at(8) },
+    ],
+    skipDuplicates: true,
+  });
+
+  // ---- Rain: light winter showers this month ----
+  const rain = [["Indore", 18, 4], ["Dewas", 16, 3], ["Indore", 9, 2], ["Dewas", 7, 5], ["Indore", 3, 1]] as const;
+  await prisma.rainReading.createMany({
+    data: rain.filter(([d]) => districtIds.get(d)).map(([d, days, mm]) => ({ id: seedId(`rain:topup:${d}:${days}`), districtId: districtIds.get(d)!, date: at(days, 6), mm })),
+    skipDuplicates: true,
+  });
 }

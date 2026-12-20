@@ -17,6 +17,8 @@ import { cropSeason, getRate, seasonFor } from "./pricingService";
 import { queuePositions } from "./queueService";
 import { sendSms, smsProvider } from "./smsGateway";
 import { enoughRain } from "./rainService";
+import { machineLabel } from "../messages/format";
+import { giveSampleHistory } from "./sampleHistory";
 
 // ---------- SMS codes ----------
 
@@ -102,6 +104,7 @@ export async function loginWithOtp(phone: string, code: string) {
   // They have the phone in hand, so telling them it is not registered gives nothing away.
   if (!farmer) throw new HttpError(404, "This number is not registered yet. Create an account first.", { phone: "not registered" });
   await useCode(prisma, phone, codeHash, 401);
+  await giveSampleHistory(farmer.id);
   return session(farmer);
 }
 
@@ -110,6 +113,7 @@ export async function loginWithPassword(phone: string, password: string) {
   const farmer = await prisma.farmer.findUnique({ where: { phone }, select: loginFarmer });
   const ok = await bcrypt.compare(password, farmer?.login?.passwordHash ?? NO_FARMER_HASH);
   if (!farmer?.login || !ok) throw new HttpError(401, "Wrong phone or password");
+  await giveSampleHistory(farmer.id);
   return session(farmer);
 }
 
@@ -167,6 +171,7 @@ export async function register({ name, phone, code, villageId, password, acres, 
     }),
     taken,
   );
+  await giveSampleHistory(farmer.id);
   return session(farmer);
 }
 
@@ -420,6 +425,17 @@ export async function book(farmerId: string, { machineType, fieldId, start, hour
   if (open) throw new HttpError(409, `You already have token #${open.token} for this field and machine`, { fieldId: "already booked" });
   const farmer = await prisma.farmer.findUniqueOrThrow({ where: { id: farmerId }, select: { phone: true } });
   const { unit } = await getRate(machineType, start ? seasonFor(start) : cropSeason(field.crop), field.farmer.groupId);
+  // One machine at a time on a field: a second machine at the same hour would only get in the way.
+  if (start) {
+    const until = new Date(start.getTime() + Math.max(1, hours ?? 2) * HOUR);
+    const sameTime = await prisma.booking.findFirst({
+      where: { fieldId, status: { in: ["CONFIRMED", "IN_PROGRESS"] }, start: { lt: until }, end: { gt: start } },
+      select: { token: true, machineType: true },
+    });
+    if (sameTime) {
+      throw new HttpError(409, `This field already has token #${sameTime.token} (${machineLabel[sameTime.machineType].en}) at that time. Pick another time.`, { start: "field busy" });
+    }
+  }
   // Bookings are recorded against a staff account; the Request shows it came from the farmer app.
   const office = (await prisma.user.findFirst({ where: { role: "MANAGER" }, select: { id: true } }))
     ?? (await prisma.user.findFirst({ where: { role: "OWNER" }, select: { id: true } }));
