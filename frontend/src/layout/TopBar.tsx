@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { api } from '@/api/api'
 import { useAuth } from '@/auth/AuthContext'
+import { DemoBadge } from '@/components/DemoBadge'
 import { LanguageMenu } from '@/components/LanguageMenu'
 import { useT } from '@/i18n/I18nProvider'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -44,6 +45,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       </form>
 
       <div className="ml-auto flex items-center gap-1.5">
+        <DemoBadge />
         <div className="hidden gap-1.5 sm:flex">
           {rain.data?.map((r) => <RainGauge key={r.districtId} district={r.districtName} mm={r.mm} />)}
         </div>

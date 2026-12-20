@@ -6,16 +6,16 @@ React + Vite + TypeScript + Tailwind v4 + shadcn/ui (new-york). Owner: Dhananjay
 
 ```bash
 npm install
-cp .env.example .env      # VITE_USE_MOCK=true until Athul's API is up
+cp .env.example .env      # real API; the backend must be running on port 4000
 npm run dev               # http://localhost:5173 (also on your Wi-Fi IP, for the operator phone)
 ```
 
-Demo logins (mock mode, password `demo123`): use the four role buttons on the login page.
+Staff logins from the seed (password `demo123`): 9000000001 owner, 9000000002 manager, 9000000003 operator, 9000000004 mechanic.
 
-## Switch to the real API (hour 3)
+## Real API or demo data
 
-Set `VITE_USE_MOCK=false` in `.env`. `src/api/api.ts` then calls `VITE_API_URL` (default `http://localhost:4000/api`).
-Ask Devika to seed the same four demo phone numbers as `src/api/mock/data.ts`, or change the numbers there.
+The app uses the real API at `VITE_API_URL` (if empty: `/api`, which the dev server forwards to port 4000).
+Only `VITE_USE_MOCK=true` in `.env` turns on the demo data; the top bar then shows a "Demo data" badge. Restart `npm run dev` after changing `.env`.
 
 ## Where things live
 

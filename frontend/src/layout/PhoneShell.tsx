@@ -3,6 +3,7 @@ import { LogOut } from 'lucide-react'
 import { NAV } from './nav'
 import { Sidebar } from './Sidebar'
 import { useAuth } from '@/auth/AuthContext'
+import { DemoBadge } from '@/components/DemoBadge'
 import { LanguageMenu } from '@/components/LanguageMenu'
 import { useT } from '@/i18n/I18nProvider'
 import { Button } from '@/components/ui/button'
@@ -35,6 +36,7 @@ export function PhoneShell() {
             <div className="font-semibold">{user?.name}</div>
           </div>
           <div className="flex items-center gap-1 lg:gap-2">
+            <DemoBadge />
             <div className="hidden lg:block"><VoiceNav inline /></div>
             <LanguageMenu className={onDark} />
             <Button size="icon" variant="ghost" className={onDark} aria-label={t('top.logout')} title={t('top.logout')} onClick={() => { logout(); navigate('/login') }}>

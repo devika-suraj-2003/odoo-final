@@ -1,5 +1,5 @@
 // Every screen talks to the backend through this file only.
-// VITE_USE_MOCK=true -> mock data; false -> Athul's API at VITE_API_URL.
+// Athul's API at VITE_API_URL, unless VITE_USE_MOCK=true turns on the mock data.
 import axios, { AxiosError } from 'axios'
 import type { Id, BreakdownReport, DieselFill as DieselFillRow, ServiceRecord, ReturnResult, SmallTool, ToolRental, FarmerBill, KhataRow, LedgerEntry, PayMethod, Part, PayWeek, ApiError, Role, Booking, District, Farmer, FarmerDetail, FarmerGroup, Field, Machine, Paged, RainTotal, Request, RequestSource, TodaySummary, User, Village } from '@/types'
 import * as mock from './mock/data'
@@ -7,12 +7,12 @@ import * as A from './adapters'
 import { addToOutbox, cacheJobs, cachedJobs, isOffline, updateCachedJob, type OutboxItem } from '@/lib/outbox'
 import { settleTool, TOOL_DEPOSIT, bookingMessage, NEEDS_TRACTOR, TRAVEL_MINUTES, workHours } from '@/lib/booking'
 
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 /**
- * Parts of the real API that are ready, while the rest stays on demo data.
+ * Only with VITE_USE_MOCK=true: parts that still use the real API while the rest is on demo data.
  * VITE_LIVE=auth,farmers,bookings,jobs,money,fleet -> those parts come from the backend, everything else is mock.
  * money = khata, bills, tools, passbook, owner screens, payroll, messages, settings. fleet = parts, breakdowns, service, diesel.
- * VITE_USE_MOCK=false     -> everything is live.
+ * VITE_USE_MOCK missing or anything but 'true' -> everything is live.
  */
 const LIVE = new Set((import.meta.env.VITE_LIVE ?? '').split(',').map((s: string) => s.trim()).filter(Boolean))
 export type LivePart = 'auth' | 'farmers' | 'bookings' | 'jobs' | 'money' | 'fleet'

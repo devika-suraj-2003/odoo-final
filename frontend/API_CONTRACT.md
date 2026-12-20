@@ -1,7 +1,7 @@
 # Dharti frontend → backend API contract
 
 The frontend calls only these endpoints, all through `src/api/api.ts` and `src/api/extra.ts`.
-Base URL: `VITE_API_URL` (default `http://localhost:4000/api`). Set `VITE_USE_MOCK=false` in `frontend/.env` to switch from demo data to the real API.
+Base URL: `VITE_API_URL` (if empty: `/api`, forwarded to `http://localhost:4000`). The real API is the default; only `VITE_USE_MOCK=true` in `frontend/.env` switches to demo data.
 
 **Shapes:** every request and response type is in `src/types.ts`. The mock code beside each call in `api.ts` / `extra.ts` shows exactly what the screen expects back, so it can be read as the reference.
 
